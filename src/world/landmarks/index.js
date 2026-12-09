@@ -1,3 +1,6 @@
+import { FINANCIAL } from "./financial";
+import { CIVIC } from "./civic";
+
 /* Hand-built landmarks. Each entry swaps the OpenStreetMap buildings it covers for a model of its own.
 
    {
@@ -19,4 +22,4 @@
 
    Coordinates: x east, z south, origin at the base of the CN Tower, rotated 16.5° to the street grid,
    1 unit = 5 m. To place something from latitude/longitude use kit.fromLatLon(lat, lon). */
-export const LANDMARKS = [];
+export const LANDMARKS = [...FINANCIAL, ...CIVIC];
