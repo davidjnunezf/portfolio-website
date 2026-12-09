@@ -231,7 +231,7 @@ export default function App() {
           <footer className="footer">
             <span className="brand"><Mark size={22} /> {profile.name}</span>
             <span className="display footer-line">See you downtown.</span>
-            <span>© {year} · {profile.city}</span>
+            <span>© {year} · {profile.city} · Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a></span>
           </footer>
         </section>
       </main>
