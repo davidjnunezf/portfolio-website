@@ -15,15 +15,15 @@ export const profile = {
   current: "Scotiabank",
 };
 
-// Order matters: one diamond in the side nav per section, and one camera stop in the 3D scene.
+// Order matters: one entry in the side nav per section, one camera stop in the city, one district on the HUD.
 export const sections = [
-  { id: "home", label: "Home" },
-  { id: "about", label: "About" },
-  { id: "layers", label: "What I do" },
-  { id: "climb", label: "Experience" },
-  { id: "work", label: "Work" },
-  { id: "toolkit", label: "Toolkit" },
-  { id: "contact", label: "Contact" },
+  { id: "home", label: "Home", district: "Harbourfront" },
+  { id: "about", label: "About", district: "CN Tower" },
+  { id: "layers", label: "What I do", district: "Financial District" },
+  { id: "route", label: "Experience", district: "Gardiner Expressway" },
+  { id: "work", label: "Work", district: "Downtown" },
+  { id: "toolkit", label: "Toolkit", district: "Entertainment District" },
+  { id: "contact", label: "Contact", district: "Toronto Island" },
 ];
 
 export const services = [
@@ -49,10 +49,10 @@ export const services = [
   },
 ];
 
-// Listed top-down: the most recent role is the summit.
+// Listed top-down, most recent first: the route runs from the first stop up to where I am now.
 export const experiences = [
   {
-    camp: "Summit",
+    stop: "You are here",
     title: "Full-Stack Developer",
     company: "Scotiabank",
     date: "2026 – Present",
@@ -61,7 +61,7 @@ export const experiences = [
     ],
   },
   {
-    camp: "Camp three",
+    stop: "Stop 3",
     title: "Full-Stack Developer",
     company: "AOT Technologies",
     date: "Apr 2022 – 2026",
@@ -73,7 +73,7 @@ export const experiences = [
     ],
   },
   {
-    camp: "Camp two",
+    stop: "Stop 2",
     title: "Founder & Full-Stack Developer",
     company: "LitKit",
     date: "Jan 2021 – Feb 2022",
@@ -84,7 +84,7 @@ export const experiences = [
     ],
   },
   {
-    camp: "Base camp",
+    stop: "First stop",
     title: "Founder & Full-Stack Developer",
     company: "ThinkLit",
     date: "Mar 2020 – Apr 2021",
@@ -154,26 +154,9 @@ export const projects = [
   },
 ];
 
-// Positions are percentages inside the constellation box; links join stars into three figures.
-export const stars = [
-  { name: "HTML", x: 8, y: 62, group: "front" },
-  { name: "CSS", x: 16, y: 40, group: "front" },
-  { name: "JavaScript", x: 27, y: 22, group: "front" },
-  { name: "TypeScript", x: 38, y: 38, group: "front" },
-  { name: "React", x: 30, y: 62, group: "front" },
-  { name: "Redux", x: 19, y: 82, group: "front" },
-  { name: "Tailwind", x: 42, y: 80, group: "front" },
-  { name: "Three.js", x: 50, y: 14, group: "front" },
-  { name: "Node.js", x: 62, y: 46, group: "back" },
-  { name: "MongoDB", x: 72, y: 70, group: "back" },
-  { name: "Docker", x: 80, y: 30, group: "tools" },
-  { name: "Git", x: 90, y: 52, group: "tools" },
-  { name: "Figma", x: 88, y: 84, group: "tools" },
-];
-
-export const links = [
-  ["HTML", "CSS"], ["CSS", "JavaScript"], ["JavaScript", "TypeScript"], ["TypeScript", "React"],
-  ["React", "HTML"], ["React", "Redux"], ["React", "Tailwind"], ["JavaScript", "Three.js"],
-  ["TypeScript", "Node.js"], ["Node.js", "MongoDB"], ["Node.js", "Docker"],
-  ["Docker", "Git"], ["Git", "Figma"],
+// The toolkit, lit up as neon signs on three blocks.
+export const toolkit = [
+  { group: "Front end", tools: ["HTML", "CSS", "JavaScript", "TypeScript", "React", "Redux", "Tailwind", "Three.js"] },
+  { group: "Back end", tools: ["Node.js", "MongoDB"] },
+  { group: "Tools", tools: ["Docker", "Git", "Figma"] },
 ];

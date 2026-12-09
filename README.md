@@ -1,22 +1,24 @@
-# David Nunez — portfolio
+# David Nunez — portfolio (night city)
 
-A scroll-driven portfolio: the camera flies through a painted, fully procedural 3D mountain world while each section of the page tells part of the story.
+A scroll-driven portfolio set in a small, stylised downtown Toronto at night. The camera flies through a fully procedural Three.js city while each section of the page tells part of the story, with a game-style HUD (minimap, district name and the local time) in the corner.
 
-- **Home**: the name over the peaks
-- **About**: "Full Stack", with a short intro
-- **What I do**: web, mobile, backend and founder work
-- **The climb**: experience as camps up a mountain, with the current role at the summit
-- **Work**: projects in a swipeable rail, seen from above the river
-- **Toolkit**: the tech stack drawn as constellations after dark
-- **Contact**: email, GitHub and a contact form by the lake
+- **Home**: the skyline from the lake, CN Tower lit in shifting LED colour
+- **About**: "Full Stack", up beside the tower
+- **What I do**: web, mobile, backend and founder work, over the Financial District
+- **The route**: experience as a transit line, ridden along the Gardiner, with "You are here" on the current role
+- **Selected work**: projects in a swipeable rail over the map view
+- **After hours**: the tech stack as neon signs over the rooftops
+- **Contact**: email, GitHub and a contact form, looking back across the water
 
 ## Stack
 
-React 18, Vite 5 and plain Three.js (custom shaders, no models or textures to download). Fonts are self-hosted through Fontsource (Newsreader and Geist).
+React 18, Vite 5 and plain Three.js with custom shaders and bloom. No models or textures to download. Fonts are self-hosted through Fontsource (Big Shoulders Display and Geist).
 
 ## Editing content
 
-All copy, projects, experience and the tech constellation live in `src/data.js`. Camera stops for each section are in `STATIONS` in `src/world/World.js`, and the landscape layout is in `PEAKS` in the same file.
+All copy, projects, experience, district names and the toolkit live in `src/data.js`. Camera stops for each section are in `STATIONS` in `src/world/City.js`, and the street grid, landmarks and traffic are built in the same file.
+
+Add `?snap` to the URL to skip the camera easing, which is handy for screenshots.
 
 ## Running it
 

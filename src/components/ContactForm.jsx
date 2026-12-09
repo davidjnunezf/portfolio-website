@@ -44,7 +44,7 @@ export default function ContactForm() {
         <textarea id="cf-message" name="message" required rows={4} value={form.message} onChange={change} placeholder="What are you building?" />
       </div>
       <div className="form-foot">
-        <button className="pill pill-lime" type="submit" disabled={status === "sending"}>
+        <button className="pill pill-pink" type="submit" disabled={status === "sending"}>
           {status === "sending" ? "Sending…" : "Send message"}
         </button>
         <p className="form-status" role="status">

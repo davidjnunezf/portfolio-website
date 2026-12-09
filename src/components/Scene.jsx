@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
-import World from "../world/World";
+import City from "../world/City";
 
-// Fixed full-screen WebGL layer. Reads the page's scroll and flies the camera to match.
-export default function Scene({ sectionIds, onActive }) {
+// Fixed full-screen WebGL city. Reads the page's scroll and flies the camera to match.
+export default function Scene({ sectionIds, onActive, minimapRef }) {
   const canvasRef = useRef(null);
 
   useEffect(() => {
@@ -10,10 +10,10 @@ export default function Scene({ sectionIds, onActive }) {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let world;
     try {
-      world = new World(canvas, { reducedMotion: reduced });
+      world = new City(canvas, { reducedMotion: reduced, minimap: minimapRef?.current });
       document.documentElement.classList.add("has-world");
     } catch (err) {
-      console.warn("WebGL unavailable, showing the painted fallback.", err);
+      console.warn("WebGL unavailable, showing the flat skyline instead.", err);
       document.documentElement.classList.add("no-world");
       return undefined;
     }
@@ -56,15 +56,19 @@ export default function Scene({ sectionIds, onActive }) {
       ro.disconnect();
       world.dispose();
     };
-  }, [sectionIds, onActive]);
+  }, [sectionIds, onActive, minimapRef]);
 
   return (
     <div className="scene" aria-hidden="true">
       <div className="scene-fallback">
         <svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice">
-          <path d="M0 420 L160 250 L260 330 L420 150 L520 260 L600 90 L720 280 L820 200 L960 330 L1080 230 L1200 320 V600 H0Z" fill="#2c5a3d" />
-          <path d="M0 480 L140 360 L300 450 L460 330 L640 460 L800 360 L980 470 L1200 380 V600 H0Z" fill="#1f4632" />
-          <path d="M600 90 L560 170 L590 160 L610 200 L640 150 Z" fill="#a9c64d" opacity="0.6" />
+          <rect x="0" y="470" width="1200" height="130" fill="#0b0d22" />
+          <g fill="#151833">
+            <rect x="380" y="330" width="60" height="140" /><rect x="450" y="280" width="50" height="190" /><rect x="510" y="300" width="70" height="170" />
+            <rect x="600" y="250" width="56" height="220" /><rect x="670" y="310" width="64" height="160" /><rect x="750" y="350" width="80" height="120" />
+          </g>
+          <rect x="296" y="120" width="8" height="350" fill="#2a2147" />
+          <ellipse cx="300" cy="300" rx="26" ry="9" fill="#ff4f9a" opacity="0.8" />
         </svg>
       </div>
       <canvas ref={canvasRef} className="scene-canvas" />

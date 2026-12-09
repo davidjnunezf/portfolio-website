@@ -1,9 +1,13 @@
 // Small hand-drawn SVG marks. Everything uses currentColor so it follows the text colour.
 
-export const Mark = ({ size = 26 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <path d="M12 1.5 22.5 12 12 22.5 1.5 12Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-    <path d="M6.2 14.8 9.6 10.6l2 2.2 2.6-3.6 3.6 5.6" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" />
+// A small skyline with the tower, inside a rounded tile.
+export const Mark = ({ size = 28 }) => (
+  <svg width={size} height={size} viewBox="0 0 28 28" fill="none" aria-hidden="true">
+    <rect x="1" y="1" width="26" height="26" rx="7" stroke="currentColor" strokeWidth="1.5" />
+    <path d="M9 22V5.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    <ellipse cx="9" cy="11" rx="2.6" ry="1.3" fill="currentColor" />
+    <path d="M13.5 22v-7h3.5v7M18.5 22v-10h3.5v10" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    <path d="M5.5 22h17" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
   </svg>
 );
 
@@ -21,23 +25,16 @@ export const Arrow = ({ size = 14, dir = "up-right" }) => {
 };
 
 const glyphs = {
-  web: <><rect x="25" y="28" width="26" height="20" rx="2" /><path d="M25 33h26M29 30.5h.01M32 30.5h.01" /></>,
-  mobile: <><rect x="31" y="24" width="14" height="28" rx="3" /><path d="M36 48h4" /></>,
-  backend: <><ellipse cx="38" cy="28" rx="10" ry="3.5" /><path d="M28 28v16c0 2 4.5 3.5 10 3.5s10-1.5 10-3.5V28M28 36c0 2 4.5 3.5 10 3.5s10-1.5 10-3.5" /></>,
-  founder: <><path d="M30 50V26M30 27h16l-4 5 4 5H30" /></>,
+  web: <><rect x="14" y="17" width="28" height="22" rx="2.5" /><path d="M14 23h28M18.5 20h.01M22 20h.01" /></>,
+  mobile: <><rect x="21" y="13" width="14" height="30" rx="3" /><path d="M26 39h4" /></>,
+  backend: <><ellipse cx="28" cy="17" rx="11" ry="4" /><path d="M17 17v20c0 2.2 4.9 4 11 4s11-1.8 11-4V17M17 27c0 2.2 4.9 4 11 4s11-1.8 11-4" /></>,
+  founder: <><path d="M20 42V14M20 15h17l-4 5.5 4 5.5H20" /></>,
 };
 
-// A thin diamond with a glyph inside, in the spirit of a trail marker.
-export const DiamondIcon = ({ glyph }) => (
-  <svg width="76" height="76" viewBox="0 0 76 76" fill="none" aria-hidden="true">
-    <defs>
-      <linearGradient id={`dg-${glyph}`} x1="0" y1="0" x2="76" y2="76" gradientUnits="userSpaceOnUse">
-        <stop stopColor="currentColor" stopOpacity="0.95" />
-        <stop offset="1" stopColor="currentColor" stopOpacity="0.15" />
-      </linearGradient>
-    </defs>
-    <path d="M38 2 74 38 38 74 2 38Z" stroke={`url(#dg-${glyph})`} />
-    <path d="M38 10 66 38 38 66 10 38Z" stroke="currentColor" strokeOpacity="0.25" />
-    <g stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{glyphs[glyph]}</g>
+// A glyph drawn like a neon tube inside a rounded sign.
+export const NeonIcon = ({ glyph }) => (
+  <svg className="neon-icon" width="56" height="56" viewBox="0 0 56 56" fill="none" aria-hidden="true">
+    <rect x="1.5" y="1.5" width="53" height="53" rx="14" stroke="currentColor" strokeOpacity="0.35" />
+    <g stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{glyphs[glyph]}</g>
   </svg>
 );
