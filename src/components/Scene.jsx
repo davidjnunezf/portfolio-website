@@ -1,9 +1,14 @@
 import { useEffect, useRef } from "react";
 import City from "../world/City";
 
+// How much to darken the city behind each section's text, in section order.
+// The opening skyline stays bright; sections with more to read get more shade.
+const SHADE = [0, 0.55, 0.6, 0.35, 0.7, 0.5, 0.38];
+
 // Fixed full-screen WebGL city. Reads the page's scroll and flies the camera to match.
 export default function Scene({ sectionIds, onActive, minimapRef }) {
   const canvasRef = useRef(null);
+  const shadeRef = useRef(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -37,6 +42,8 @@ export default function Scene({ sectionIds, onActive, minimapRef }) {
         if (y < stops[i + 1]) { t = i + Math.max(0, (y - stops[i]) / (stops[i + 1] - stops[i])); break; }
       }
       world.setProgress(t);
+      const i = Math.min(SHADE.length - 2, Math.floor(t)), f = t - i;
+      if (shadeRef.current) shadeRef.current.style.opacity = String(SHADE[i] + (SHADE[i + 1] - SHADE[i]) * f);
       const a = Math.round(t);
       if (a !== active) { active = a; onActive?.(a); }
     };
@@ -72,6 +79,7 @@ export default function Scene({ sectionIds, onActive, minimapRef }) {
         </svg>
       </div>
       <canvas ref={canvasRef} className="scene-canvas" />
+      <div ref={shadeRef} className="scene-shade" />
     </div>
   );
 }

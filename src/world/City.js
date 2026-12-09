@@ -60,25 +60,32 @@ varying vec3 vP; varying vec3 vScale; varying vec3 vN; varying vec3 vWorld; vary
 ${NOISE}${FOG}
 void main(){
   float top = step(0.5, vN.y);
-  vec2 fc = abs(vN.x) > 0.5 ? vec2(vP.z, vP.y) : vec2(vP.x, vP.y);
-  vec2 cell = vec2(1.05, 1.3);
-  vec2 id = floor(fc / cell); vec2 f = fract(fc / cell);
-  float win = step(0.16, f.x) * step(f.x, 0.84) * step(0.2, f.y) * step(f.y, 0.8) * step(1.6, vP.y);
   float sd = floor(vSeed * 97.0 + 0.5);
   vec2 nn = floor(vN.xz + 0.5);
+  // each building gets its own window rhythm: punched windows or a glass curtain wall
+  float curtain = step(0.66, hash2(vec2(sd * 0.37, 4.1)));
+  vec2 cell = mix(vec2(0.95, 1.2), vec2(1.45, 1.5), hash2(vec2(sd * 0.71, 2.3)));
+  vec2 fc = abs(vN.x) > 0.5 ? vec2(vP.z, vP.y) : vec2(vP.x, vP.y);
+  vec2 id = floor(fc / cell); vec2 f = fract(fc / cell);
+  vec2 inset = mix(vec2(0.18, 0.22), vec2(0.05, 0.1), curtain);
+  float win = step(inset.x, f.x) * step(f.x, 1.0 - inset.x) * step(inset.y, f.y) * step(f.y, 1.0 - inset.y) * step(1.6, vP.y);
   float r = hash2(id * 0.731 + vec2(sd * 1.37, sd * 0.61) + nn * 5.3);
+  float r2 = hash2(id * 1.913 + vec2(sd * 0.29, 7.7) + nn * 2.1);
   float floorOn = step(0.14, hash2(vec2(id.y * 0.913, sd * 2.17)));
   float lit = step(1.0 - vLit, r) * floorOn;
-  vec3 warm = vec3(1.0, 0.78, 0.46), cool = vec3(0.72, 0.86, 1.0);
+  vec3 warm = vec3(1.0, 0.76, 0.44), cool = vec3(0.7, 0.84, 1.0), screen = vec3(0.35, 0.5, 0.95);
   vec3 wc = mix(warm, cool, step(0.62, hash2(vec2(sd * 0.53, floor(id.y / 3.0) * 0.37))));
+  wc = mix(wc, screen, step(0.93, r2));
   float h01 = vP.y / vScale.y;
-  vec3 facade = vTint * (0.55 + 0.6 * h01);
+  vec3 facade = vTint * (0.5 + 0.55 * h01);
+  vec3 glass = mix(facade * 1.25, uFog * 0.55, 0.25 + 0.35 * h01) + vec3(0.01, 0.012, 0.03);
   vec3 col = facade;
-  col = mix(col, facade * 1.7 + vec3(0.015, 0.02, 0.05), win * (1.0 - lit));
-  col = mix(col, wc * (0.8 + 0.4 * r), win * lit);
-  col += vec3(1.0, 0.55, 0.3) * 0.35 * (1.0 - smoothstep(0.0, 2.2, vP.y)) * (1.0 - top);
+  col = mix(col, glass, win * (1.0 - lit));
+  col = mix(col, wc * (0.62 + 0.42 * r2), win * lit);
+  col = mix(col, col * 0.82, curtain * step(0.5, fract(fc.y / cell.y * 0.5)) * win);
+  col += vec3(1.0, 0.55, 0.3) * 0.3 * (1.0 - smoothstep(0.0, 2.2, vP.y)) * (1.0 - top);
   float crown = step(28.0, vScale.y) * smoothstep(vScale.y - 1.4, vScale.y - 0.5, vP.y) * (1.0 - top);
-  col += vCrown * crown * 1.4;
+  col += vCrown * crown * 1.3;
   col = mix(col, vTint * 0.5 + vec3(0.01), top);
   gl_FragColor = vec4(fogged(col, vWorld), 1.0);
 }`;
@@ -245,7 +252,7 @@ export default class City {
 
     this.composer = new EffectComposer(r);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.85, 0.55, 0.62);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.72, 0.5, 0.74);
     this.composer.addPass(this.bloom);
 
     if (minimap) { this.mini = minimap; this.miniCtx = minimap.getContext("2d"); }
@@ -606,7 +613,7 @@ export default class City {
   }
 
   drawMinimap() {
-    const c = this.mini, g = this.miniCtx, S = c.width, R = S / 2, sc = R / 170;
+    const c = this.mini, g = this.miniCtx, S = c.width, R = S / 2, sc = R / 210;
     const cam = this.camera.position;
     this.camera.getWorldDirection(this.fwd);
     const ang = -Math.PI / 2 - Math.atan2(this.fwd.z, this.fwd.x);

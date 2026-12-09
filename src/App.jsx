@@ -21,7 +21,6 @@ function TopBar() {
         <Mark />
         <span>{profile.name}</span>
       </a>
-      <p className="topbar-tag">{profile.role} in {profile.city}</p>
       <a className="pill pill-pink" href="#contact">
         Get in touch
         <span className="pill-dot"><Arrow /></span>
@@ -126,6 +125,7 @@ export default function App() {
       <main>
         <section id="home" className="screen hero">
           <h1 className="display hero-name reveal">{profile.name}</h1>
+          <p className="hero-role">{profile.role} in {profile.city}</p>
           <a className="scroll-cue" href="#about">
             <span>Scroll to start</span>
             <span className="scroll-line" />
