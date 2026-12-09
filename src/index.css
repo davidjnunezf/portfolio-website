@@ -106,10 +106,14 @@ html:not(.exploring) .places { visibility: hidden; }
 .explore { position: fixed; inset: 0; z-index: 8; pointer-events: none; }
 .explore > * { opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity 0.4s ease, transform 0.4s ease, visibility 0s linear 0.4s; }
 .explore.on > * { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition: opacity 0.6s ease 0.9s, transform 0.6s ease 0.9s, visibility 0s linear 0s; }
-.explore-places { position: absolute; left: max(2vw, 14px); top: 92px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px; max-height: calc(100svh - 320px); overflow-y: auto; border-radius: 18px; background: rgba(7, 8, 24, 0.66); border: 1px solid var(--glass-edge); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); scrollbar-width: thin; }
-.explore-title { margin: 2px 6px 6px; font: 600 12px/1 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-2); }
-.chip { flex: none; min-height: 36px; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.13); background: rgba(255, 255, 255, 0.06); color: var(--ink); font: 500 14px/1 var(--sans); white-space: nowrap; cursor: pointer; transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease; }
+.explore-places { position: absolute; left: max(2vw, 14px); top: 92px; width: 292px; display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 6px; padding: 14px; max-height: calc(100svh - 320px); overflow-y: auto; border-radius: 18px; background: rgba(7, 8, 24, 0.66); border: 1px solid var(--glass-edge); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); scrollbar-width: thin; }
+.explore-title { flex: 1 0 100%; margin: 2px 6px 6px; font: 600 12px/1 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-2); }
+.chip { flex: none; min-height: 34px; padding: 7px 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.13); background: rgba(255, 255, 255, 0.06); color: var(--ink); font: 500 13.5px/1 var(--sans); white-space: nowrap; cursor: pointer; transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease; }
 .chip:hover { border-color: var(--cyan); background: rgba(70, 223, 255, 0.12); }
+.chip.on { border-color: var(--cyan); background: rgba(70, 223, 255, 0.16); }
+.chip-tour { flex: 1 0 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; margin-bottom: 4px; background: var(--pink); border-color: var(--pink); color: #1a0613; font-weight: 600; font-size: 14px; }
+.chip-tour:hover { background: var(--pink); border-color: var(--pink); box-shadow: 0 0 24px rgba(255, 79, 154, 0.5); }
+.chip-tour.on { background: rgba(255, 79, 154, 0.14); color: var(--pink); }
 .chip-ride { margin-top: 6px; color: var(--amber); border-color: rgba(255, 196, 87, 0.55); }
 .chip-ride:hover { border-color: var(--amber); background: rgba(255, 196, 87, 0.12); }
 .chip-ride.on { background: var(--amber); color: #1d1405; border-color: var(--amber); }
@@ -120,6 +124,63 @@ html:not(.exploring) .places { visibility: hidden; }
 .explore-hint { position: absolute; left: 0; right: 0; top: 88px; width: fit-content; max-width: min(860px, 70vw); margin: 0 auto; padding: 10px 16px; border-radius: 12px; text-align: center; font-size: 14px; color: var(--ink); background: rgba(7, 8, 24, 0.72); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .explore.on > .explore-hint { pointer-events: none; }
 .explore.on > .explore-hint.gone { opacity: 0; transition: opacity 0.8s ease; }
+
+/* chosen pin */
+.place.sel::after { background: var(--pink); box-shadow: 0 0 0 3px rgba(255, 79, 154, 0.3), 0 0 14px var(--pink); }
+.place.sel .place-pin { border-color: var(--pink); }
+
+/* map controls: zoom, compass, photo */
+.explore-tools { position: absolute; right: var(--gutter); bottom: 96px; display: grid; gap: 8px; }
+.tool { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid var(--glass-edge); background: rgba(7, 8, 24, 0.74); color: var(--ink); cursor: pointer; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); transition: border-color 0.2s ease, color 0.2s ease; }
+.tool:hover { border-color: var(--cyan); color: var(--cyan); }
+.tool-photo:hover { border-color: var(--pink); color: var(--pink); }
+.compass { display: grid; will-change: transform; }
+
+/* place card */
+.place-card { position: absolute; top: 92px; right: var(--gutter); width: min(360px, calc(100vw - 2 * var(--gutter))); max-height: calc(100svh - 400px); min-height: 0; overflow-y: auto; padding: 20px 22px; border-radius: 20px; text-align: left; background: rgba(7, 8, 24, 0.82); border: 1px solid var(--glass-edge); box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45); -webkit-backdrop-filter: blur(16px) saturate(1.3); backdrop-filter: blur(16px) saturate(1.3); animation: card-in 0.35s ease; scrollbar-width: thin; }
+.place-card-kind { display: flex; flex-wrap: wrap; gap: 4px 10px; font: 600 12px/1.2 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; color: var(--cyan); }
+.place-card-note { color: var(--pink); }
+.place-card-title { margin-top: 8px; font: 800 40px/0.95 var(--display); text-wrap: balance; }
+.place-card-title:focus { outline: none; }
+.place-card-title:focus-visible { outline: 2px solid var(--cyan); }
+.place-card-facts { margin: 14px 0 0; padding: 12px 0; display: flex; flex-wrap: wrap; gap: 10px 22px; border-block: 1px solid rgba(255, 255, 255, 0.1); }
+.place-card-facts dt { font: 500 11px/1 var(--sans); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); }
+.place-card-facts dd { margin: 5px 0 0; }
+.place-card-facts .num dd { font: 800 24px/1 var(--display); letter-spacing: 0.01em; color: var(--amber); }
+.place-card-facts .text { flex: 1 0 100%; }
+.place-card-facts .text dd { font-size: 14px; line-height: 1.35; }
+.place-card-line { margin-top: 12px; font-size: 15px; line-height: 1.5; }
+.place-card-actions { margin-top: 16px; display: flex; gap: 10px; }
+.place-card-actions .pill { min-height: 40px; padding: 6px 18px; font-size: 14px; }
+.place-card-actions .pill-line { background: none; }
+@keyframes card-in { from { opacity: 0; transform: translateY(-8px) scale(0.98); } }
+
+/* guided tour caption */
+.tour-caption { position: absolute; left: 0; right: 0; bottom: 24px; width: min(540px, calc(100vw - 2 * var(--gutter))); margin: 0 auto; padding: 14px 20px 16px; border-radius: 18px; text-align: left; background: rgba(7, 8, 24, 0.82); border: 1px solid rgba(255, 79, 154, 0.38); box-shadow: 0 18px 60px rgba(0, 0, 0, 0.4); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); animation: caption-in 0.6s ease; }
+.tour-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tour-step { font: 600 12px/1 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--pink); }
+.tour-stop { min-height: 30px; padding: 4px 14px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--ink); font: 500 13px/1 var(--sans); cursor: pointer; }
+.tour-stop:hover { border-color: var(--pink); color: var(--pink); }
+.tour-title { margin-top: 4px; font: 800 34px/1 var(--display); }
+.tour-line { margin-top: 6px; font-size: 15px; line-height: 1.45; color: var(--ink-2); }
+.tour-progress { margin-top: 12px; display: flex; gap: 4px; }
+.tour-progress span { position: relative; flex: 1; height: 3px; overflow: hidden; border-radius: 2px; background: rgba(255, 255, 255, 0.16); }
+.tour-progress .done { background: var(--pink); }
+.tour-progress .now::after { content: ""; position: absolute; inset: 0; background: var(--pink); transform-origin: left; animation: tour-fill 9s linear forwards; }
+@keyframes caption-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes tour-fill { from { transform: scaleX(0); } }
+
+/* photo mode: the interface steps aside for a clean frame, then a shutter flash and a toast */
+.photo-mode .topbar, .photo-mode .hud, .photo-mode .places, .photo-mode .explore > :not(.shutter) { opacity: 0 !important; pointer-events: none !important; transition: opacity 0.25s ease !important; }
+.explore.on > .shutter { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; animation: shutter 0.55s ease-out; }
+@keyframes shutter { from { opacity: 0.5; } to { opacity: 0; } }
+.explore-toast { position: absolute; right: calc(var(--gutter) + 56px); bottom: 98px; padding: 11px 18px; border-radius: 999px; background: var(--ink); color: #0b0b1e; font: 600 14px/1 var(--sans); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); }
+.explore.on > .explore-toast { pointer-events: none; transition: opacity 0.3s ease, transform 0.3s ease; }
+.explore.on > .explore-toast:not(.show) { opacity: 0; transform: translateX(8px); }
+.explore-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 1180px) {
+  .tour-caption { bottom: 112px; }
+}
 
 /* ---------- home ---------- */
 .hero { position: relative; }
@@ -244,7 +305,7 @@ html:not(.exploring) .places { visibility: hidden; }
   .hud { bottom: 14px; }
   .hud-district { font-size: 20px; }
   .exploring .minimap { width: 108px; height: 108px; }
-  .explore-places { left: 0; right: 0; top: 68px; flex-direction: row; align-items: center; max-height: none; overflow-x: auto; overflow-y: hidden; padding: 8px 14px; border: 0; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); }
+  .explore-places { left: 0; right: 0; top: 68px; width: auto; flex-wrap: nowrap; flex-direction: row; align-items: center; max-height: none; overflow-x: auto; overflow-y: hidden; padding: 8px 14px; border: 0; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); }
   .explore-places::-webkit-scrollbar { display: none; }
   .explore-title { display: none; }
   .chip { background: rgba(7, 8, 24, 0.76); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
@@ -252,7 +313,28 @@ html:not(.exploring) .places { visibility: hidden; }
   .explore-looks { top: 120px; bottom: auto; right: 14px; }
   .explore-looks button { min-height: 34px; padding: 7px 12px; font-size: 13px; }
   .explore-hint { top: auto; bottom: 150px; font-size: 13px; }
+  .chip-tour { flex: none; min-height: 34px; margin-bottom: 0; font-size: 13.5px; }
+  .chip-tour:not(.on) { background: var(--pink); box-shadow: 0 4px 16px rgba(255, 79, 154, 0.35); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .explore-tools { right: 12px; bottom: 14px; gap: 6px; }
+  .tool { width: 42px; height: 42px; }
+  .explore-toast { top: 176px; right: 0; bottom: auto; left: 0; width: fit-content; margin: 0 auto; }
+  .explore.on > .explore-toast:not(.show) { transform: translateY(-6px); }
+  /* phones: the place card is a compact bottom sheet, and the tour caption sits at the bottom too */
+  .place-card { top: auto; left: 0; right: 0; bottom: 0; width: auto; max-height: 58svh; padding: 22px 18px calc(16px + env(safe-area-inset-bottom)); border-radius: 22px 22px 0 0; border-bottom: 0; animation: sheet-in 0.35s ease; }
+  .place-card::before { content: ""; position: absolute; top: 8px; left: 50%; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: rgba(255, 255, 255, 0.22); }
+  .place-card-title { margin-top: 6px; font-size: 32px; }
+  .place-card-facts { margin-top: 10px; padding: 10px 0; gap: 8px 18px; }
+  .place-card-facts .num dd { font-size: 21px; }
+  .place-card-facts .text dd { font-size: 13px; }
+  .place-card-line { margin-top: 10px; font-size: 14px; }
+  .place-card-actions { margin-top: 12px; }
+  .place-card-actions .pill { flex: 1; justify-content: center; }
+  .tour-caption { left: 10px; right: 10px; bottom: 10px; width: auto; padding: 12px 16px 14px; }
+  .tour-title { font-size: 28px; }
+  .tour-line { font-size: 14px; }
+  html.card-open .hud, html.touring .hud, html.card-open .explore-tools, html.touring .explore-tools { opacity: 0 !important; pointer-events: none !important; }
 }
+@keyframes sheet-in { from { transform: translateY(100%); } }
 @media (max-width: 600px) {
   .screen { padding-top: 96px; padding-bottom: 120px; }
   .hero-name { font-size: 26vw; }

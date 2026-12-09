@@ -118,6 +118,47 @@ export const BUILDING_FRAG = /* glsl */ `
 uniform float uTime; uniform vec3 uMoonDir; uniform vec3 uHorizon; uniform float uWin; uniform float uSnow;
 varying vec3 vP; varying vec3 vScale; varying vec3 vN; varying vec3 vWorld; varying float vSeed; varying vec3 vTint; varying float vLit; varying vec3 vCrown; varying float vStyle;
 ${NOISE}${FOG}${SHADOW}
+// styles 9-11, hand-built civic landmarks (landmarks/civic): 9 stone with tall round-arched windows (Union Station,
+// Old City Hall), 10 masonry with rows of punched windows (Royal York, brick), 11 fine glass grid (City Hall's inner walls).
+// Walls are washed warm by floodlights at their foot; a lighter cornice runs under the top.
+vec3 civicWall(float style, vec2 fc, float topY, vec3 tint, float litAmt, float sd, float shade, float fres, vec3 hor, float uw){
+  float e = max(max(fwidth(fc.x), fwidth(fc.y)), 1e-4);
+  vec3 warm = vec3(1.0, 0.74, 0.42) * uw, cool = vec3(0.75, 0.86, 1.0) * uw;
+  vec3 dark = mix(vec3(0.012, 0.015, 0.026), hor * 0.4, clamp(0.15 + 0.6 * fres, 0.0, 1.0));
+  if (style > 10.5) {
+    vec2 cell = vec2(0.36, 0.74), g = fc / cell, id = floor(g), f = fract(g), fe = vec2(e) / cell;
+    float pane = smoothstep(0.06 - fe.x, 0.06 + fe.x, f.x) * (1.0 - smoothstep(0.94 - fe.x, 0.94 + fe.x, f.x)) * smoothstep(0.24 - fe.y, 0.24 + fe.y, f.y) * (1.0 - smoothstep(0.96 - fe.y, 0.96 + fe.y, f.y));
+    // offices light up in runs of four bays along each floor
+    vec2 rid = vec2(floor(id.x / 4.0), id.y);
+    float run = step(1.0 - litAmt, hash2(rid + sd)), on = run * step(0.12, hash2(id + sd * 1.7));
+    vec3 lit = mix(warm, cool, step(0.6, hash2(vec2(id.y, sd)))) * (0.6 + 0.35 * hash2(rid * 1.3));
+    vec3 frame = tint * shade * 0.75 + vec3(0.01);
+    vec3 nearG = mix(frame, mix(dark, lit, on), pane);
+    vec3 midG = mix(frame, mix(dark, lit * 0.85, run), smoothstep(0.24 - fe.y, 0.24 + fe.y, f.y) * 0.9);
+    vec3 farG = mix(frame, mix(dark, mix(warm, cool, 0.4) * 0.7, litAmt * 0.85), 0.72);
+    return mix(mix(nearG, midG, smoothstep(0.2, 0.45, fe.x)), farG, smoothstep(0.4, 0.85, fe.y));
+  }
+  bool arched = style < 9.5;
+  vec2 cell = arched ? vec2(1.3, 1.9) : vec2(0.66, 0.72);
+  float y = fc.y - (arched ? 0.45 : 0.3);
+  vec2 g = vec2(fc.x, y) / cell, id = floor(g), p = fract(g) * cell;
+  float hw = arched ? 0.3 : 0.16, yb = arched ? 0.15 : 0.16, yt = arched ? 1.2 : 0.56;
+  float dx = abs(p.x - cell.x * 0.5);
+  float body = (1.0 - smoothstep(hw - e, hw + e, dx)) * smoothstep(yb - e, yb + e, p.y) * (1.0 - smoothstep(yt - e, yt + e, p.y));
+  float cap = arched ? (1.0 - smoothstep(hw - e, hw + e, length(vec2(dx, p.y - yt)))) * step(yt, p.y) : 0.0;
+  float zone = step(0.0, y) * (1.0 - smoothstep(topY - 0.62 - e, topY - 0.62 + e, fc.y));
+  float w = max(body, cap) * zone;
+  float on = step(1.0 - litAmt, hash2(id * 0.731 + vec2(sd * 1.37, sd * 0.61))) * step(0.12, hash2(vec2(id.y * 0.913, sd * 2.17)));
+  vec3 lit = warm * (0.6 + 0.45 * hash2(id + 3.1));
+  vec3 stone = tint * shade + tint * vec3(1.0, 0.8, 0.55) * 0.85 * exp(-fc.y * 0.4);
+  float corn = smoothstep(topY - 0.45 - e, topY - 0.45 + e, fc.y);
+  float under = smoothstep(topY - 0.6 - e, topY - 0.6 + e, fc.y) - corn;
+  float course = arched ? 1.0 - smoothstep(0.05, 0.05 + e, abs(p.y - 0.03)) : 0.0;
+  stone *= 1.0 + 0.4 * corn - 0.45 * under + 0.25 * course * zone;
+  vec3 nearS = mix(stone, mix(dark, lit, on), w);
+  vec3 farS = mix(stone, mix(dark, warm * 0.7, litAmt), (arched ? 0.24 : 0.17) * zone);
+  return mix(nearS, farS, smoothstep(0.2, 0.5, e / cell.y));
+}
 void main(){
   vec3 n = normalize(vN);
   float top = step(0.5, n.y);
@@ -130,6 +171,10 @@ void main(){
   vec2 cell = style < 0.5 ? vec2(0.62, 0.82) : curtain ? vec2(0.48, 0.8) : style < 2.5 ? vec2(0.95, 0.78) : vec2(1.7, 1.45);
   cell *= (0.9 + 0.25 * hash2(vec2(sd * 0.71, 2.3))) * 1.25;
   vec2 inset = style < 0.5 ? vec2(0.17, 0.21) : curtain ? vec2(0.035, 0.07) : style < 2.5 ? vec2(0.07, 0.27) : vec2(0.05, 0.16);
+  // styles 6-8, hand-built Financial District towers (exact modules, no per-building jitter):
+  // 6 Miesian metal grid on 1.5 m mullions (TD Centre black steel and bronze glass; the tint is the metal), 7 cladding with narrow windows (tint: First Canadian Place white, Scotia Plaza red granite), 8 gold mirror glass (Royal Bank Plaza)
+  bool fin = style > 5.5 && style < 8.5;
+  if (fin) { cell = style < 6.5 ? vec2(0.3048, 0.74) : style < 7.5 ? vec2(0.6, 0.8) : vec2(0.32, 0.72); inset = style < 6.5 ? vec2(0.1, 0.13) : style < 7.5 ? vec2(0.31, 0.13) : vec2(0.03, 0.09); }
   vec2 g = fc / cell;
   vec2 id = floor(g), f = fract(g);
   vec2 fw = max(fwidth(g), vec2(1e-4));
@@ -159,6 +204,25 @@ void main(){
   vec3 glass = mix(facade * 1.1 + vec3(0.005, 0.008, 0.02), uHorizon * 0.55, clamp(0.06 + 0.4 * fres + 0.12 * h01, 0.0, 1.0));
   if (style > 4.5) glass = mix(vec3(0.3, 0.2, 0.05), vec3(0.95, 0.72, 0.3), clamp(0.3 + 0.6 * fres + 0.25 * h01, 0.0, 1.0));
   vec3 frame = style > 4.5 ? vec3(0.32, 0.23, 0.08) : curtain ? facade * 1.7 + vec3(0.01) : facade;
+  if (fin) {
+    litAmt = vLit;
+    lit = step(1.0 - litAmt, r) * floorOn;
+    if (style < 6.5) {
+      // dark bronze glass mostly mirrors the sky; the mullions are the tint, catching a little moonlight
+      glass = mix(vec3(0.05, 0.037, 0.024) + vTint * 0.2, uHorizon * 0.42 + vec3(0.02, 0.014, 0.008), clamp(0.12 + 0.55 * fres + 0.1 * h01, 0.0, 1.0));
+      frame = vTint * (0.85 + 0.35 * h01) * (0.85 + 0.35 * max(moonSide, 0.0) * ml) + vec3(0.004);
+      wc *= vec3(1.0, 0.86, 0.66);
+    } else if (style < 7.5) {
+      glass = mix(vec3(0.018, 0.02, 0.028), uHorizon * 0.4, clamp(0.08 + 0.5 * fres, 0.0, 1.0));
+      frame = facade * 1.15 + vec3(0.012, 0.012, 0.016);
+    } else {
+      // gold mirror: warm at grazing angles, with soft reflections sliding across it
+      float band = 0.5 + 0.5 * sin(vWorld.y * 0.35 + dot(vWorld.xz, vec2(0.11, 0.07)));
+      glass = mix(vec3(0.15, 0.095, 0.03), vec3(1.0, 0.72, 0.3), clamp(0.1 + 0.7 * fres + 0.2 * h01 + 0.12 * band, 0.0, 1.0)) * (0.64 + 0.22 * max(moonSide, 0.0) * ml);
+      frame = vec3(0.24, 0.155, 0.05) * (0.8 + 0.4 * h01);
+      wc = mix(wc, vec3(1.15, 0.78, 0.36) * uWin, 0.65);
+    }
+  }
   vec3 near = mix(frame, mix(glass, wc, lit), win);
   // each window sits in a reveal: a shadow under the head and a lit sill give the wall depth
   float headShade = smoothstep(1.0 - inset.y - 0.14, 1.0 - inset.y - 0.01, f.y) * win;
@@ -183,6 +247,7 @@ void main(){
   vec3 midCol = mix(frame, mix(glass, wcc * mix(0.75, 1.0, cover), litc), blockMask * 0.92);
   float farc = smoothstep(0.45, 0.9, max(fwc.x, fwc.y));
   vec3 col = mix(near, mix(midCol, farCol, farc), far);
+  if (style > 8.5 && style < 11.5) col = civicWall(style, fc, vScale.y, vTint, vLit, sd, (0.55 + 0.5 * h01) * (0.78 + 0.32 * max(moonSide, 0.0) * ml), fres, uHorizon, uWin);
 
   col += vec3(1.0, 0.55, 0.3) * 0.28 * (1.0 - smoothstep(0.0, 1.5, vP.y)) * (1.0 - top) * step(style, 3.5);
   float crown = step(26.0, vScale.y) * smoothstep(vScale.y - 1.2, vScale.y - 0.45, vP.y) * (1.0 - top);
@@ -281,12 +346,28 @@ void main(){
 
 export const TOWER_FRAG = /* glsl */ `
 uniform float uTime; uniform vec3 uLedA; uniform vec3 uLedB; uniform vec3 uTowerCenter;
+uniform vec3 uShow; // light show: x pattern now, y pattern before, z 0..1 as the new one climbs the tower (flair/night/towerShow.js)
 varying vec3 vWorld; varying vec3 vN;
 ${FOG}
+vec3 towerHue(float h){ return clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0); }
+// 0 the everyday two-colour wave, 1 rainbow, 2 red and white, 3 pulses chasing up the shaft
+vec3 towerShow(float p, float y, vec3 base){
+  if (p < 0.5) return base;
+  if (p < 1.5) return mix(towerHue(fract(y * 0.0085 - uTime * 0.09)), vec3(1.0), 0.1);
+  if (p < 2.5) {
+    float white = smoothstep(24.0, 28.0, y) * (1.0 - smoothstep(52.0, 56.0, y)) + smoothstep(86.0, 90.0, y);
+    float ph = fract((y - uTime * 16.0) / 130.0) - 0.5;
+    return mix(vec3(1.1, 0.06, 0.05), vec3(1.05, 1.0, 1.0), clamp(white + exp(-ph * ph * 900.0) * 0.7, 0.0, 1.0));
+  }
+  float ph = fract((y - uTime * 26.0) / 40.0) - 0.5;
+  return base * 0.28 + mix(base, vec3(1.0), 0.45) * exp(-ph * ph * 64.0) * 1.6;
+}
 void main(){
   float y = vWorld.y;
   float wave = 0.5 + 0.5 * sin(y * 0.09 - uTime * 0.8);
   vec3 led = mix(uLedA, uLedB, wave);
+  float front = uShow.z * 1.3 - 0.15, h = y / 115.0; // the new pattern climbs from the base to the antenna
+  led = mix(towerShow(uShow.y, y, led), towerShow(uShow.x, y, led), smoothstep(h - 0.1, h + 0.1, front));
   vec2 rel = vWorld.xz - uTowerCenter.xz;
   float rib = step(0.5, fract(atan(rel.y, rel.x) * 5.093));
   float face = 0.35 + 0.65 * abs(dot(normalize(vN.xz + 1e-4), normalize(vec2(0.6, 1.0))));

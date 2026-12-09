@@ -9,6 +9,8 @@ import cityUrl from "./toronto-city.json?url";
 import { LANDMARKS } from "./landmarks";
 import { FLAIR } from "./flair";
 import META from "./toronto-meta.json";
+import { makeStreetNames, drawMinimapStreetNames } from "./streetNames";
+import { STREET_LABELS } from "./streets";
 import {
   LOOKS, FINISH_FRAG, SIMPLE_VERT, BUILDING_MERGED_VERT, BUILDING_FRAG, GROUND_FRAG, ROAD_VERT, ROAD_FRAG,
   WATER_FRAG, SKY_VERT, SKY_FRAG, TOWER_FRAG, GLOW_FRAG, PRECIP_VERT, PRECIP_FRAG, STATIC_LIGHTS_VERT,
@@ -55,20 +57,33 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const PLACES = [
   { id: "cn", name: "CN Tower", at: [0, 0], y: 116, focus: 52, dist: 190, el: 0.2 },
   { id: "financial", name: "Financial District", at: [132, -84], focus: 30, dist: 210, el: 0.48 },
-  { id: "scotia", name: "Scotia Plaza", note: "Scotiabank", at: [159.3, -113], focus: 30, dist: 150, el: 0.4 },
-  { id: "union", name: "Union Station", at: [122, -24], y: 12, focus: 4, dist: 95, el: 0.55 },
+  { id: "scotia", name: "Scotia Plaza", note: "Scotiabank", at: [159.3, -113], focus: 42, dist: 150, el: 0.4 },
+  { id: "fcp", name: "First Canadian Place", at: [121.7, -107.2], focus: 35, dist: 160, el: 0.32 },
+  { id: "td", name: "TD Centre", at: [117, -77], focus: 22, dist: 150, el: 0.38 },
+  { id: "rbp", name: "Royal Bank Plaza", at: [133.5, -53], focus: 16, dist: 120, el: 0.3 },
+  { id: "union", name: "Union Station", at: [116.4, -27], y: 7, focus: 4, dist: 95, el: 0.55 },
   { id: "arena", name: "Scotiabank Arena", at: [129, 16.5], focus: 4, dist: 100, el: 0.5 },
   { id: "dome", name: "Rogers Centre", at: [-38.1, 6.7], y: 23, focus: 8, dist: 125, el: 0.5 },
   { id: "entertainment", name: "Entertainment District", at: [-28, -101], focus: 10, dist: 170, el: 0.45 },
   { id: "hall", name: "City Hall", at: [114, -217], focus: 5, dist: 120, el: 0.55 },
-  { id: "yonge", name: "Yonge–Dundas", at: [191, -256], focus: 5, dist: 130, el: 0.5 },
+  { id: "sign", name: "TORONTO sign", at: [115.5, -194.3], y: 3, focus: 1, dist: 30, el: 0.3, far: 200 }, // small: only pinned up close
+  { id: "yonge", name: "Yonge–Dundas", at: [191, -256], focus: 5, dist: 110, el: 0.8 },
   { id: "market", name: "St. Lawrence Market", at: [277, -60], focus: 3, dist: 110, el: 0.55 },
   { id: "harbour", name: "Harbourfront", at: [60, 104], y: 6, focus: 2, dist: 160, el: 0.4 },
+  { id: "ferry", name: "Jack Layton Ferry Terminal", at: [163, 117], y: 4, focus: 1, dist: 110, el: 0.4 },
+  { id: "airport", name: "Billy Bishop Airport", at: [-205, 92], y: 4, focus: 1, dist: 170, el: 0.4 },
   { id: "islands", name: "Toronto Islands", at: [-40, 180], y: 4, focus: 0, dist: 300, el: 0.36 },
+  // positions from each building's OpenStreetMap footprint, cross-checked with its published coordinates
+  { id: "royalyork", name: "Royal York", at: [103, -47], focus: 12, dist: 115, el: 0.32 },
+  { id: "oldhall", name: "Old City Hall", at: [145, -189], focus: 6, dist: 115, el: 0.9 },
+  { id: "flatiron", name: "Flatiron Building", at: [234, -65], y: 7, focus: 2, dist: 66, el: 0.5 },
+  { id: "roythomson", name: "Roy Thomson Hall", at: [36, -83], focus: 2, dist: 105, el: 0.95 },
+  { id: "ripleys", name: "Ripley's Aquarium", at: [15, 6], y: 8, focus: 2, dist: 95, el: 0.75 },
 ];
 const OVERVIEW = { pos: [178, 210, 250], look: [88, 0, -58] };
 const OVERVIEW_TALL = { pos: [150, 270, 330], look: [55, 0, -45] }; // phones: pull back so the tower and the core both fit
 const MOVE_KEYS = new Set(["w", "a", "s", "d", "q", "e", "arrowup", "arrowdown", "arrowleft", "arrowright", "=", "+", "-", "_"]);
+const TOUR_DWELL = 6.5; // seconds the guided tour lingers at each stop
 
 export default class City {
   constructor(canvas, { reducedMotion = false, minimap = null, labels = null, onInfo = null, look = "neon", render = "hd" } = {}) {
@@ -532,7 +547,12 @@ export default class City {
           const x = x1 + tx * d, z = z1 + tz * d;
           for (const side of [-1, 1]) {
             if (road.type === 4) { if (rand() < 0.7) trees.push([x + nx * (w + 0.6) * side, z + nz * (w + 0.6) * side]); }
-            else lights.push([x + nx * (w + 0.25) * side, z + nz * (w + 0.25) * side, road.type === 0 ? GARDINER_Y : 0]);
+            else {
+              const lx = x + nx * (w + 0.25) * side, lz = z + nz * (w + 0.25) * side;
+              // no street lamps on Union Station's raised track deck (the trains' platforms have their own)
+              if (road.type !== 0 && lx > 80 && lx < 153 && lz > -21 && lz < -0.5) continue;
+              lights.push([lx, lz, road.type === 0 ? GARDINER_Y : 0]);
+            }
           }
         }
         carry = (carry - L) % step; if (carry < 0) carry += step;
@@ -628,6 +648,18 @@ export default class City {
 
   buildStreetcars() {
     this.streetcars = [];
+    // follow the real centre lines of King and Queen (they drift a little off the grid toward the west end)
+    const track = (name) => {
+      const pts = STREET_LABELS.filter((l) => l[0].startsWith(name)).map((l) => [l[1], l[2]]).sort((a, b) => a[0] - b[0]);
+      return (x) => {
+        if (pts.length < 2) return null;
+        if (x <= pts[0][0]) return pts[0][1];
+        for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) { const [x0, z0] = pts[i - 1], [x1, z1] = pts[i]; return z0 + ((z1 - z0) * (x - x0)) / (x1 - x0); }
+        return pts[pts.length - 1][1];
+      };
+    };
+    this.kingTrack = track("King St");
+    this.queenTrack = track("Queen St");
     const body = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.6, 0.05, 0.04) });
     const glass = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.15, 0.9, 0.6) });
     const roof = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.08, 0.08, 0.09) });
@@ -649,7 +681,7 @@ export default class City {
           g.position.set(0, 0.04, z + dir * 0.6);
           if (dir < 0) g.rotation.y = Math.PI;
           this.scene.add(g);
-          this.streetcars.push({ g, dir, line: z === META.king ? "king" : "queen", phase: k * 230 + rand() * 120 });
+          this.streetcars.push({ g, dir, line: z === META.king ? "king" : "queen", track: z === META.king ? this.kingTrack : this.queenTrack, phase: k * 230 + rand() * 120 });
         }
       }
     }
@@ -657,7 +689,9 @@ export default class City {
 
   // ---------- landmarks ----------
   buildTower() {
-    const mat = new THREE.ShaderMaterial({ vertexShader: SIMPLE_VERT, fragmentShader: TOWER_FRAG, uniforms: this.shared });
+    // uShow drives the LED light shows (flair/night/towerShow.js); left at zero the tower keeps its everyday wave
+    this.towerShow = { value: new THREE.Vector3() };
+    const mat = new THREE.ShaderMaterial({ vertexShader: SIMPLE_VERT, fragmentShader: TOWER_FRAG, uniforms: { ...this.shared, uShow: this.towerShow } });
     const warm = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.3, 0.95, 0.6) });
     const cool = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.8, 0.95, 1.3) });
     const g = new THREE.Group();
@@ -887,6 +921,8 @@ export default class City {
       for (const c of this.streetcars) {
         const span = BX1 - BX0;
         c.g.position.x = BX0 + ((((c.phase + k * 2.2 * c.dir) % span) + span) % span);
+        const tz = c.track(c.g.position.x);
+        if (tz !== null) c.g.position.z = tz + c.dir * 0.6;
       }
     }
     const pa = this.plane.geometry.attributes.position, u = (k * 0.008) % 1;
@@ -962,14 +998,23 @@ export default class City {
       window.addEventListener("keydown", this.onKey);
       window.addEventListener("keyup", this.onKey);
       window.addEventListener("blur", this.onBlur);
+      // a drag, click or scroll on the map takes the camera back from the tour and the zoom buttons
+      this.onUserInput ??= () => { this.stopTour(); this.glide = null; };
+      this.canvas.addEventListener("pointerdown", this.onUserInput);
+      this.canvas.addEventListener("wheel", this.onUserInput, { passive: true });
+      this.compassEl = document.querySelector("[data-compass]");
       this.overview(2.2);
     } else {
+      this.stopTour();
+      this.glide = null;
       this.mode = "leaving";
       this.follow = null;
       this.keys.clear();
       window.removeEventListener("keydown", this.onKey);
       window.removeEventListener("keyup", this.onKey);
       window.removeEventListener("blur", this.onBlur);
+      if (this.onUserInput) { this.canvas.removeEventListener("pointerdown", this.onUserInput); this.canvas.removeEventListener("wheel", this.onUserInput); }
+      if (this.streetNames) { this.streetNames.visible = false; this.streetNames.material.uniforms.uOn.value = 0; }
       if (this.controls) { this.controls.dispose(); this.controls = null; this.canvas.style.touchAction = ""; }
       for (const p of this.places) if (p.node) { p.shown = false; p.node.classList.remove("on"); p.node.style.opacity = "0"; }
       this.startFly(() => ({ pos: this.sPos, look: this.sLook, fov: this.sFov }), 1.7, () => { this.mode = "scroll"; });
@@ -1012,14 +1057,29 @@ export default class City {
 
   overview(dur = 1.8) {
     if (this.mode !== "explore") return;
+    this.stopTour();
     const o = this.aspect < 0.8 ? OVERVIEW_TALL : OVERVIEW, look = new THREE.Vector3(...o.look);
     this.startFly({ pos: new THREE.Vector3(...o.pos), look, fov: this.exploreFov() }, dur, () => this.handOver(look));
   }
 
+  // A map pin was clicked: fly there and tell the page, which opens the place card.
+  select(id) {
+    this.flyTo(id);
+    window.dispatchEvent(new CustomEvent("city:select", { detail: id }));
+  }
+
+  // Ring the chosen place's pin (and its dot on the minimap); null clears it.
+  highlight(id) {
+    this.picked = id;
+    for (const p of this.places) p.node?.classList.toggle("sel", p.id === id);
+  }
+
   // Fly to a named place, keeping roughly the same compass heading so the map doesn't spin.
-  flyTo(id) {
+  // `then` runs after landing; the guided tour passes one, and any other flight ends the tour.
+  flyTo(id, then) {
     const p = this.places.find((q) => q.id === id);
     if (!p || this.mode !== "explore") return;
+    if (!then) this.stopTour();
     const look = new THREE.Vector3(p.at[0], p.focus, p.at[1]);
     const cam = this.camera.position;
     let az = Math.atan2(cam.z - look.z, cam.x - look.x);
@@ -1030,12 +1090,84 @@ export default class City {
       look.z + Math.sin(az) * Math.cos(p.el) * p.dist,
     );
     pos.y = Math.max(pos.y, this.heightAt(pos.x, pos.z) + 8);
-    this.startFly({ pos, look, fov: this.exploreFov() }, 1.8, () => this.handOver(look));
+    this.startFly({ pos, look, fov: this.exploreFov() }, then ? 2.6 : 1.8, () => { this.handOver(look); then?.(); });
+  }
+
+  // ---------- guided tour: fly from stop to stop, pausing on each with a slow orbit ----------
+  startTour(ids) {
+    if (this.mode !== "explore" || !ids?.length) return;
+    this.stopTour();
+    this.glide = null;
+    this.tour = { ids, i: -1, dwell: 0 };
+    this.nextStop();
+  }
+
+  nextStop() {
+    const T = this.tour;
+    if (!T) return;
+    T.i++;
+    T.dwell = 0;
+    if (T.i >= T.ids.length) { this.tour = null; this.overview(2.6); return; }
+    this.flyTo(T.ids[T.i], () => { if (this.tour === T) T.dwell = this.now; });
+    this.emitInfo(true);
+  }
+
+  // Any drag, click, key or other flight ends the tour; a flight in progress stops where it is.
+  stopTour() {
+    if (!this.tour) return;
+    this.tour = null;
+    if (this.fly && this.controls) { this.fly = null; this.handOver(this.curLook); }
+    this.emitInfo(true);
+  }
+
+  // ---------- zoom buttons and compass: ease the camera around, or toward, the point it looks at ----------
+  glideTo(az, dist, dur) {
+    const c = this.controls;
+    if (!c || this.fly || this.mode !== "explore") return;
+    this.stopTour();
+    const off = this.v1.copy(this.camera.position).sub(c.target), a0 = Math.atan2(off.z, off.x), d0 = off.length();
+    let a1 = az ?? a0;
+    while (a1 - a0 > Math.PI) a1 -= Math.PI * 2;
+    while (a1 - a0 < -Math.PI) a1 += Math.PI * 2;
+    this.glide = { a0, a1, d0, d1: clamp(dist ?? d0, c.minDistance, c.maxDistance), start: this.now, dur: this.reduced ? 0.001 : dur };
+  }
+
+  zoomBy(f) { if (this.controls) this.glideTo(null, this.camera.position.distanceTo(this.controls.target) * f, 0.45); }
+
+  // Turn so north (up the street grid) is at the top of the screen: the camera due south of its target.
+  faceNorth() { this.glideTo(Math.PI / 2, null, 0.9); }
+
+  // ---------- photo mode: render a fresh frame and read it straight back (the drawing buffer isn't kept) ----------
+  capture(lines = []) {
+    const names = this.streetNames, shown = names?.visible;
+    if (names) names.visible = false;
+    this.composer.render();
+    const src = this.canvas, out = document.createElement("canvas");
+    out.width = src.width;
+    out.height = src.height;
+    const g = out.getContext("2d");
+    g.drawImage(src, 0, 0);
+    if (names) names.visible = shown;
+    // a small caption in the corner, like a postcard
+    const u = Math.max(out.width, out.height) / 1440, x = Math.round(28 * u);
+    let y = out.height - Math.round(26 * u);
+    g.textBaseline = "alphabetic";
+    g.shadowColor = "rgba(5, 5, 20, 0.85)";
+    g.shadowBlur = 12 * u;
+    lines.slice().reverse().forEach((line, k) => {
+      const big = k === lines.length - 1;
+      g.font = big ? `800 ${Math.round(34 * u)}px "Big Shoulders Display Variable", "Arial Narrow", sans-serif` : `500 ${Math.round(15 * u)}px "Geist Variable", system-ui, sans-serif`;
+      g.fillStyle = big ? "#f4f2ff" : "rgba(244, 242, 255, 0.82)";
+      g.fillText(line, x, y);
+      y -= Math.round((big ? 40 : 24) * u);
+    });
+    return out.toDataURL("image/png");
   }
 
   // Glide to a point picked on the minimap, keeping the current viewing angle.
   flyToPoint(x, z) {
     if (this.mode !== "explore" || !this.controls) return;
+    this.stopTour();
     const t = this.controls.target, off = this.v1.copy(this.camera.position).sub(t);
     const look = new THREE.Vector3(clamp(x, BX0 - 40, BX1 + 40), 0, clamp(z, BZ0 - 20, 270));
     const pos = look.clone().add(off);
@@ -1046,6 +1178,7 @@ export default class City {
   // Ride along behind a streetcar on King Street. Orbit around it freely; WASD or a fly-to gets you off.
   ride() {
     if (this.mode !== "explore" || !this.streetcars) return;
+    this.stopTour();
     if (this.follow) { this.follow = null; this.emitInfo(true); return; }
     let car = null, best = -1;
     for (const c of this.streetcars) {
@@ -1074,6 +1207,8 @@ export default class City {
     if (e.type === "keyup") { this.keys.delete(key); return; }
     if (e.metaKey || e.ctrlKey || e.altKey || e.target?.closest?.("input, textarea, select, [contenteditable]")) return;
     this.keys.add(key);
+    this.stopTour();
+    this.glide = null;
     e.preventDefault();
   }
 
@@ -1104,6 +1239,23 @@ export default class City {
       }
       if (f || r) this.follow = null;
     }
+    if (this.glide) {
+      // keep the viewing angle; ease the heading and the distance
+      const g = this.glide, u = Math.min(1, (this.now - g.start) / g.dur), e = u * u * (3 - 2 * u);
+      const off = this.v2.copy(cam).sub(t), len = off.length() || 1, h = Math.hypot(off.x, off.z);
+      const a = g.a0 + (g.a1 - g.a0) * e, k = (g.d0 + (g.d1 - g.d0) * e) / len;
+      cam.set(t.x + Math.cos(a) * h * k, t.y + off.y * k, t.z + Math.sin(a) * h * k);
+      if (u >= 1) this.glide = null;
+    }
+    if (this.tour?.dwell) {
+      // a slow orbit while the caption is up, then on to the next stop
+      if (!this.reduced) {
+        const turn = dt * 0.07, ox = cam.x - t.x, oz = cam.z - t.z, cs = Math.cos(turn), sn = Math.sin(turn);
+        cam.x = t.x + ox * cs - oz * sn;
+        cam.z = t.z + ox * sn + oz * cs;
+      }
+      if (this.now - this.tour.dwell > TOUR_DWELL) this.nextStop();
+    }
     if (this.follow) {
       const p = this.follow.car.g.position, d = this.v1.copy(p).sub(this.follow.last);
       if (Math.abs(d.x) > 30) { this.follow = null; this.emitInfo(true); } // the car looped back to the start of the line
@@ -1122,6 +1274,14 @@ export default class City {
     this.curLook.copy(t);
     this.setFov(this.camera.fov + (this.exploreFov() + (this.follow ? 6 : 0) - this.camera.fov) * (1 - Math.exp(-dt * 4)));
     if (this.now - this.infoAt > 0.25) this.emitInfo();
+    // street names fade in once the city is loaded and we're exploring
+    if (this.loaded && !this.streetNames) this.buildStreetNames();
+    if (this.streetNames) {
+      const u = this.streetNames.material.uniforms;
+      this.streetNames.visible = true;
+      u.uOn.value = Math.min(1, u.uOn.value + dt * 1.5);
+      u.uRes.value.set(this.canvas.width, this.canvas.height);
+    }
   }
 
   // Tell the page where we are: the nearest named place, or the lake, and how high up.
@@ -1134,9 +1294,9 @@ export default class City {
       const d = Math.hypot(p.at[0] - t.x, p.at[1] - t.z);
       if (d < best) { best = d; district = p.name; }
     }
-    const info = { district, alt: Math.max(0, Math.round((cam.y * 5) / 5) * 5), riding: !!this.follow, flying: !!this.fly };
+    const info = { district, alt: Math.max(0, Math.round((cam.y * 5) / 5) * 5), riding: !!this.follow, flying: !!this.fly, tour: this.tour ? this.tour.i : -1 };
     const old = this.info;
-    if (force || info.district !== old.district || info.alt !== old.alt || info.riding !== old.riding || info.flying !== old.flying) {
+    if (force || info.district !== old.district || info.alt !== old.alt || info.riding !== old.riding || info.flying !== old.flying || info.tour !== old.tour) {
       this.info = info;
       this.onInfo(info);
     }
@@ -1153,7 +1313,7 @@ export default class City {
       el.innerHTML = `<span class="place-pin"><span class="place-name"></span>${p.note ? '<span class="place-note"></span>' : ""}</span>`;
       el.querySelector(".place-name").textContent = p.name;
       if (p.note) el.querySelector(".place-note").textContent = p.note;
-      el.addEventListener("click", () => this.flyTo(p.id));
+      el.addEventListener("click", () => this.select(p.id));
       root.appendChild(el);
       p.node = el;
       p.shown = false;
@@ -1164,11 +1324,18 @@ export default class City {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight, cam = this.camera.position, v = this.v2;
     const order = this.places.slice().sort((a, b) => cam.distanceToSquared(a.pos) - cam.distanceToSquared(b.pos));
     const placed = [];
+    // pins hide behind the explore panels instead of poking out from under them (panel boxes re-read twice a second)
+    if (!(this.now - this.avoidAt < 0.5)) {
+      this.avoidAt = this.now;
+      this.avoid = [...document.querySelectorAll(".explore.on > .explore-places, .explore.on > .place-card, .explore.on > .tour-caption, .explore.on > .explore-tools, .explore.on > .explore-looks")]
+        .map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0);
+    }
     for (const p of order) {
       const d = cam.distanceTo(p.pos);
       v.copy(p.pos).project(this.camera);
       const x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
-      let show = !this.fly && v.z < 1 && x > 40 && x < w - 40 && y > 150 && y < h - 20 && d > 16 && d < 950;
+      let show = !this.fly && v.z < 1 && x > 40 && x < w - 40 && y > 150 && y < h - 20 && d > 16 && d < (p.far || 950);
+      if (show) for (const r of this.avoid) if (x > r.left - p.w / 2 && x < r.right + p.w / 2 && y > r.top && y < r.bottom + 46) { show = false; break; }
       if (show) for (const q of placed) if (Math.abs(q.x - x) < (q.w + p.w) / 2 + 6 && Math.abs(q.y - y) < 34) { show = false; break; }
       if (show) {
         placed.push({ x, y, w: p.w });
@@ -1178,6 +1345,12 @@ export default class City {
       }
       if (show !== p.shown) { p.shown = show; p.node.classList.toggle("on", show); if (!show) p.node.style.opacity = "0"; }
     }
+  }
+
+  // Street names along the major streets (see streetNames.js): built on the first visit to explore mode.
+  buildStreetNames() {
+    this.streetNames = makeStreetNames({ px: this.px, far: this.mobile ? 260 : 300 });
+    this.scene.add(this.streetNames);
   }
 
   // Click on the minimap to glide there.
@@ -1239,10 +1412,25 @@ export default class City {
     if (exploring) {
       g.fillStyle = "#46dfff";
       for (const p of this.places) { if (p.id === "cn") continue; g.beginPath(); g.arc(p.at[0], p.at[1], 3.2 / sc, 0, Math.PI * 2); g.fill(); }
+      const sel = this.picked && this.places.find((p) => p.id === this.picked);
+      if (sel) { g.strokeStyle = "#ff4f9a"; g.lineWidth = 2.4 / sc; g.beginPath(); g.arc(sel.at[0], sel.at[1], 7 / sc, 0, Math.PI * 2); g.stroke(); }
       if (this.follow) { const q = this.follow.car.g.position; g.fillStyle = "#ffc457"; g.beginPath(); g.arc(q.x, q.z, 4.5 / sc, 0, Math.PI * 2); g.fill(); }
     }
     g.restore();
     const u = S / 150;
+    if (exploring) {
+      // street names once zoomed in, sized to stay readable however small the minimap is drawn
+      if (!(this.now - this.miniSizeAt < 1)) { this.miniSize = c.clientWidth || S; this.miniSizeAt = this.now; } // re-measured once a second, not every frame
+      const shown = this.miniSize;
+      if (range < 190) drawMinimapStreetNames(g, this.miniView, Math.round(Math.max(13, (9.5 * S) / shown)), shown < 130 ? 2 : 4);
+      // "you are here": a ring pulsing out from the arrow
+      const k = this.reduced ? 0.4 : (this.now * 0.7) % 1;
+      g.strokeStyle = `rgba(70, 223, 255, ${(0.85 * (1 - k)).toFixed(3)})`;
+      g.lineWidth = 2 * u;
+      g.beginPath(); g.arc(R, R, (7 + 15 * k) * u, 0, Math.PI * 2); g.stroke();
+      // the compass button turns with the view
+      if (this.compassEl && Math.abs(ang - (this.compassAng ?? 99)) > 0.003) { this.compassEl.style.transform = `rotate(${ang.toFixed(4)}rad)`; this.compassAng = ang; }
+    }
     g.fillStyle = "#fff";
     g.beginPath(); g.moveTo(R, R - 9 * u); g.lineTo(R + 6 * u, R + 7 * u); g.lineTo(R, R + 3 * u); g.lineTo(R - 6 * u, R + 7 * u); g.closePath(); g.fill();
     const na = ang - Math.PI / 2;

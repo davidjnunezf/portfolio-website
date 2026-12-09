@@ -2,14 +2,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Scene from "./components/Scene";
 import ContactForm from "./components/ContactForm";
 import { Mark, Arrow, NeonIcon, MapIcon } from "./components/Icons";
+import { Plus, Minus, Close, Play, Camera, Needle } from "./components/ExploreIcons";
 import { PLACES } from "./world/City";
+import { PLACE_INFO, TOUR } from "./world/placeInfo";
 import { profile, sections, services, experiences, projects, toolkit } from "./data";
 
 const sectionIds = sections.map((s) => s.id);
 const neonColours = ["pink", "cyan", "amber"];
 const startExploring = () => /[?&]explore\b/.test(window.location.search) || window.location.hash === "#explore";
-const FLY_TO = ["cn", "financial", "scotia", "union", "dome", "harbour", "hall", "market", "islands"];
+// every pin is here too, so each place card can be reached from the keyboard
+const FLY_TO = ["cn", "ripleys", "dome", "roythomson", "entertainment", "financial", "fcp", "td", "scotia", "rbp", "union", "royalyork", "arena", "hall", "sign", "oldhall", "yonge", "flatiron", "market", "harbour", "ferry", "airport", "islands"];
 const WEATHER = [["neon", "Night"], ["dusk", "Dusk"], ["snow", "Snow"], ["rain", "Rain"]];
+const stamp = () => { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`; };
 
 function TopBar({ exploring, onExplore, onExit }) {
   const [scrolled, setScrolled] = useState(false);
@@ -82,34 +86,154 @@ function Hud({ active, minimapRef, exploring, info, worldRef }) {
       />
       <div className="hud-text">
         <span className="hud-district" key={district}>{district}</span>
-        <span className="hud-time">{exploring ? `${info.riding ? "On the 504 King · " : ""}${info.alt ?? 0} m up · ` : "Toronto "}{time}</span>
+        <span className="hud-time">{exploring ? `${info.riding ? "On the 504 King · " : (info.tour ?? -1) >= 0 ? "Guided tour · " : ""}${info.alt ?? 0} m up · ` : "Toronto "}{time}</span>
       </div>
     </div>
   );
 }
 
-// Explore mode: places to fly to, the weather, and a hint about the controls.
+// A small card about the place you picked: real name, the key numbers, and one good fact.
+function PlaceCard({ id, headRef, onFly, onClose }) {
+  const about = PLACE_INFO[id];
+  const pin = PLACES.find((p) => p.id === id);
+  if (!about) return null;
+  return (
+    <section className="place-card" role="dialog" aria-modal="false" aria-labelledby="place-card-title">
+      <p className="place-card-kind">{about.kind}{pin?.note ? <span className="place-card-note">{pin.note}</span> : null}</p>
+      <h2 className="place-card-title" id="place-card-title" tabIndex={-1} ref={headRef}>{about.title}</h2>
+      {about.facts.length > 0 && (
+        <dl className="place-card-facts">
+          {about.facts.map(([k, v]) => <div key={k} className={/^[\d.,]+( m| storeys)?$|^\d{4}$/.test(v) ? "num" : "text"}><dt>{k}</dt><dd>{v}</dd></div>)}
+        </dl>
+      )}
+      <p className="place-card-line">{about.line}</p>
+      <div className="place-card-actions">
+        <button type="button" className="pill pill-pink" onClick={onFly}>Fly here</button>
+        <button type="button" className="pill pill-line" onClick={onClose}>Close</button>
+      </div>
+    </section>
+  );
+}
+
+// Explore mode: places to fly to, a guided tour, place cards, map controls, photo mode, the weather, and a hint.
 function Explore({ exploring, info, worldRef }) {
   const [look, setLook] = useState("neon");
   const [hint, setHint] = useState(true);
+  const [selected, setSelected] = useState(null);
+  const [toast, setToast] = useState("");
+  const [shooting, setShooting] = useState(false);
+  const [flash, setFlash] = useState(0);
+  const headRef = useRef(null);
+  const openerRef = useRef(null);
   const touch = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+  const touring = (info.tour ?? -1) >= 0;
+  const stop = touring ? TOUR[info.tour] : null;
+  const world = () => worldRef.current;
+
   useEffect(() => {
-    if (!exploring) return undefined;
+    if (!exploring) { setSelected(null); return undefined; }
     setHint(true);
     const id = setTimeout(() => setHint(false), 9000);
     return () => clearTimeout(id);
   }, [exploring]);
-  const places = FLY_TO.map((id) => PLACES.find((p) => p.id === id));
-  const pickLook = (id) => { setLook(id); worldRef.current?.setLook(id); };
+
+  // a pin clicked in the city opens its card
+  useEffect(() => {
+    const onSelect = (e) => { if (!PLACE_INFO[e.detail]) return; openerRef.current = null; setSelected(e.detail); setHint(false); };
+    window.addEventListener("city:select", onSelect);
+    return () => window.removeEventListener("city:select", onSelect);
+  }, []);
+
+  useEffect(() => { if (touring) setSelected(null); }, [touring]);
+  useEffect(() => { worldRef.current?.highlight(stop || selected); }, [stop, selected, worldRef]);
+
+  useEffect(() => {
+    if (!toast) return undefined;
+    const id = setTimeout(() => setToast(""), 2400);
+    return () => clearTimeout(id);
+  }, [toast]);
+
+  useEffect(() => {
+    const html = document.documentElement.classList;
+    html.toggle("photo-mode", shooting);
+    html.toggle("card-open", !!selected);
+    html.toggle("touring", touring);
+  }, [shooting, selected, touring]);
+
+  const close = useCallback(() => {
+    setSelected(null);
+    const el = openerRef.current;
+    openerRef.current = null;
+    if (el?.isConnected) el.focus();
+  }, []);
+
+  // Escape closes the card first, then stops the tour; only after that does it leave explore mode (see App)
+  useEffect(() => {
+    if (!exploring) return undefined;
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      if (selected) { e.preventDefault(); close(); } else if (touring) { e.preventDefault(); worldRef.current?.stopTour(); }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [exploring, selected, touring, close, worldRef]);
+
+  const go = (id, e) => {
+    world()?.flyTo(id);
+    setSelected(id);
+    setHint(false);
+    openerRef.current = e.currentTarget;
+    // opened from the keyboard: move focus into the card so it gets read; Escape brings it back here
+    if (e.detail === 0) requestAnimationFrame(() => headRef.current?.focus());
+  };
+
+  const tour = () => {
+    if (touring) { world()?.stopTour(); return; }
+    setSelected(null);
+    setHint(false);
+    world()?.startTour(TOUR);
+  };
+
+  // Photo mode: hide the interface, render a clean frame, save it as a PNG, then bring everything back.
+  const shoot = () => {
+    const w = world();
+    if (!w || shooting) return;
+    setShooting(true);
+    setTimeout(() => {
+      let ok = false;
+      try {
+        const url = w.capture([info.district || "Downtown Toronto", `${profile.name} · Toronto at night`]);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `toronto-at-night-${stamp()}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        ok = true;
+      } catch (err) {
+        console.warn("Couldn't save the photo", err);
+      }
+      setFlash((n) => n + 1);
+      setShooting(false);
+      setToast(ok ? "Saved" : "Couldn't save the photo");
+    }, 420);
+  };
+
+  const places = FLY_TO.map((id) => PLACES.find((p) => p.id === id)).filter(Boolean);
+  const pickLook = (id) => { setLook(id); world()?.setLook(id); };
+  const about = stop && PLACE_INFO[stop];
   return (
-    <div className={`explore ${exploring ? "on" : ""}`} aria-hidden={!exploring} {...(exploring ? {} : { inert: "" })}>
+    <div className={`explore ${exploring ? "on" : ""} ${selected ? "has-card" : ""} ${touring ? "touring" : ""}`} aria-hidden={!exploring} {...(exploring ? {} : { inert: "" })}>
       <nav className="explore-places" aria-label="Fly to a place">
         <h2 className="explore-title">Places</h2>
-        <button type="button" className="chip" onClick={() => worldRef.current?.overview()}>Overview</button>
+        <button type="button" className={`chip chip-tour ${touring ? "on" : ""}`} aria-pressed={touring} onClick={tour}>
+          {touring ? <><Close size={13} /> Stop the tour</> : <><Play /> Take the tour</>}
+        </button>
+        <button type="button" className="chip" onClick={() => world()?.overview()}>Overview</button>
         {places.map((p) => (
-          <button type="button" className="chip" key={p.id} onClick={() => worldRef.current?.flyTo(p.id)}>{p.name}</button>
+          <button type="button" className={`chip ${selected === p.id ? "on" : ""}`} key={p.id} aria-pressed={selected === p.id} onClick={(e) => go(p.id, e)}>{p.name}</button>
         ))}
-        <button type="button" className={`chip chip-ride ${info.riding ? "on" : ""}`} aria-pressed={!!info.riding} onClick={() => worldRef.current?.ride()}>
+        <button type="button" className={`chip chip-ride ${info.riding ? "on" : ""}`} aria-pressed={!!info.riding} onClick={() => { setSelected(null); world()?.ride(); }}>
           {info.riding ? "Get off the 504" : "Ride the 504 King"}
         </button>
       </nav>
@@ -118,11 +242,34 @@ function Explore({ exploring, info, worldRef }) {
           <button type="button" key={id} role="radio" aria-checked={look === id} className={look === id ? "on" : ""} onClick={() => pickLook(id)}>{label}</button>
         ))}
       </div>
+      <div className="explore-tools" role="group" aria-label="Map controls">
+        <button type="button" className="tool" onClick={() => world()?.zoomBy(0.6)} aria-label="Zoom in" title="Zoom in"><Plus /></button>
+        <button type="button" className="tool" onClick={() => world()?.zoomBy(1.65)} aria-label="Zoom out" title="Zoom out"><Minus /></button>
+        <button type="button" className="tool tool-compass" onClick={() => world()?.faceNorth()} aria-label="Turn to face north" title="Face north"><span className="compass" data-compass><Needle /></span></button>
+        <button type="button" className="tool tool-photo" onClick={shoot} aria-label="Save a photo of this view" title="Save a photo"><Camera /></button>
+      </div>
+      {selected && <PlaceCard key={selected} id={selected} headRef={headRef} onFly={() => world()?.flyTo(selected)} onClose={close} />}
+      {about && (
+        <div className="tour-caption" key={stop}>
+          <div className="tour-head">
+            <span className="tour-step">Stop {info.tour + 1} of {TOUR.length}</span>
+            <button type="button" className="tour-stop" onClick={() => world()?.stopTour()}>Stop</button>
+          </div>
+          <h2 className="tour-title">{about.title}</h2>
+          <p className="tour-line">{about.tour || about.line}</p>
+          <div className="tour-progress" aria-hidden="true">
+            {TOUR.map((id, i) => <span key={id} className={i < info.tour ? "done" : i === info.tour ? "now" : ""} />)}
+          </div>
+        </div>
+      )}
+      <p className="explore-status" role="status" aria-live="polite">{about ? `Tour stop ${info.tour + 1} of ${TOUR.length}: ${about.title}. ${about.tour || about.line}` : ""}</p>
       <p className={`explore-hint ${hint ? "" : "gone"}`}>
         {touch
           ? "Drag to move · Pinch to zoom · Twist two fingers to turn · Tap a pin to go there"
           : "Drag to move · Right-drag to turn · Scroll to zoom · WASD to fly · Click a pin to go there"}
       </p>
+      <p className={`explore-toast ${toast ? "show" : ""}`} role="status" aria-live="polite">{toast}</p>
+      {flash > 0 && <div className="shutter" key={flash} aria-hidden="true" />}
     </div>
   );
 }
@@ -176,7 +323,8 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle("exploring", exploring);
     if (!exploring) return undefined;
-    const onKey = (e) => { if (e.key === "Escape") setExploring(false); };
+    // Explore handles Escape first (closing a place card or stopping the tour) and marks the event when it does
+    const onKey = (e) => { if (e.key === "Escape" && !e.defaultPrevented) setExploring(false); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [exploring]);
