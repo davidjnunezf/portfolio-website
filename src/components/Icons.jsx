@@ -24,6 +24,13 @@ export const Arrow = ({ size = 14, dir = "up-right" }) => {
   );
 };
 
+// A folded paper map.
+export const MapIcon = ({ size = 18 }) => (
+  <svg width={size} height={size} viewBox="0 0 20 20" fill="none" aria-hidden="true">
+    <path d="M2.5 5.2 7.2 3l5.6 2.2L17.5 3v11.8l-4.7 2.2-5.6-2.2-4.7 2.2V5.2ZM7.2 3v11.8M12.8 5.2V17" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
+  </svg>
+);
+
 const glyphs = {
   web: <><rect x="14" y="17" width="28" height="22" rx="2.5" /><path d="M14 23h28M18.5 20h.01M22 20h.01" /></>,
   mobile: <><rect x="21" y="13" width="14" height="30" rx="3" /><path d="M26 39h4" /></>,

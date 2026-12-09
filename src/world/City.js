@@ -3,6 +3,7 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import cityUrl from "./toronto-city.json?url";
 import META from "./toronto-meta.json";
@@ -44,9 +45,31 @@ const STATIONS = [
   { pos: [-130, 12, 255], look: [40, 42, -40], fov: 40 }, // contact: back across the water from the islands
 ];
 const ISLANDS = [[-205, 96, 44, 20], [-95, 178, 70, 22], [32, 192, 82, 24], [152, 176, 56, 18], [232, 160, 30, 12]];
+const onIsland = (x, z) => ISLANDS.some(([ix, iz, rx, rz]) => ((x - ix) / rx) ** 2 + ((z - iz) / rz) ** 2 < 1);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// ---------- explore mode: named places (map pins, fly-to buttons, HUD district names) ----------
+// at: map position, y: pin height (default: just above the rooftops), focus: height to look at, dist/el: camera distance and elevation.
+export const PLACES = [
+  { id: "cn", name: "CN Tower", at: [0, 0], y: 116, focus: 52, dist: 190, el: 0.2 },
+  { id: "financial", name: "Financial District", at: [132, -84], focus: 30, dist: 210, el: 0.48 },
+  { id: "scotia", name: "Scotia Plaza", note: "Scotiabank", at: [159.3, -113], focus: 30, dist: 150, el: 0.4 },
+  { id: "union", name: "Union Station", at: [122, -24], y: 12, focus: 4, dist: 95, el: 0.55 },
+  { id: "arena", name: "Scotiabank Arena", at: [129, 16.5], focus: 4, dist: 100, el: 0.5 },
+  { id: "dome", name: "Rogers Centre", at: [-38.1, 6.7], y: 23, focus: 8, dist: 125, el: 0.5 },
+  { id: "entertainment", name: "Entertainment District", at: [-28, -101], focus: 10, dist: 170, el: 0.45 },
+  { id: "hall", name: "City Hall", at: [114, -217], focus: 5, dist: 120, el: 0.55 },
+  { id: "yonge", name: "Yonge–Dundas", at: [191, -256], focus: 5, dist: 130, el: 0.5 },
+  { id: "market", name: "St. Lawrence Market", at: [277, -60], focus: 3, dist: 110, el: 0.55 },
+  { id: "harbour", name: "Harbourfront", at: [60, 104], y: 6, focus: 2, dist: 160, el: 0.4 },
+  { id: "islands", name: "Toronto Islands", at: [-40, 180], y: 4, focus: 0, dist: 300, el: 0.36 },
+];
+const OVERVIEW = { pos: [178, 210, 250], look: [88, 0, -58] };
+const OVERVIEW_TALL = { pos: [150, 270, 330], look: [55, 0, -45] }; // phones: pull back so the tower and the core both fit
+const MOVE_KEYS = new Set(["w", "a", "s", "d", "q", "e", "arrowup", "arrowdown", "arrowleft", "arrowright", "=", "+", "-", "_"]);
 
 export default class City {
-  constructor(canvas, { reducedMotion = false, minimap = null, look = "neon", render = "hd" } = {}) {
+  constructor(canvas, { reducedMotion = false, minimap = null, labels = null, onInfo = null, look = "neon", render = "hd" } = {}) {
     this.canvas = canvas;
     this.reduced = reducedMotion;
     this.snap = /[?&]snap\b/.test(window.location.search); // jump straight to each camera stop, for screenshots
@@ -97,6 +120,26 @@ export default class City {
     this.tmpLook = new THREE.Vector3();
     this.fwd = new THREE.Vector3();
     this.cars = [];
+    // explore mode state
+    this.mode = "scroll"; // "scroll" | "explore" | "leaving"
+    this.now = 0;
+    this.sPos = new THREE.Vector3();
+    this.sLook = new THREE.Vector3();
+    this.sFov = 50;
+    this.curLook = new THREE.Vector3(...STATIONS[0].look);
+    this.keys = new Set();
+    this.fast = false;
+    this.onInfo = onInfo;
+    this.info = {};
+    this.infoAt = 0;
+    this.v1 = new THREE.Vector3();
+    this.v2 = new THREE.Vector3();
+    this.chasePos = new THREE.Vector3();
+    this.chaseLook = new THREE.Vector3();
+    this.places = PLACES.map((p) => ({ ...p, pos: new THREE.Vector3(p.at[0], p.y ?? 12, p.at[1]), w: p.name.length * 7.5 + 34 }));
+    if (labels) this.buildLabels(labels);
+    this.onKey = this.onKey.bind(this);
+    this.onBlur = () => this.keys.clear();
 
     this.buildSky();
     this.buildWater();
@@ -167,6 +210,13 @@ export default class City {
       ["shadows", () => this.buildShadows()], ["minimap", () => this.buildMinimapPaths()],
     ];
     for (const [, fn] of steps) fn();
+    // map pins float just above the tallest roof around them
+    for (const p of this.places) {
+      if (p.y != null) continue;
+      let h = 0;
+      for (let dz = -8; dz <= 8; dz += 4) for (let dx = -8; dx <= 8; dx += 4) h = Math.max(h, this.heightAt(p.at[0] + dx, p.at[1] + dz));
+      p.pos.y = h + 5;
+    }
     this.loaded = true;
   }
 
@@ -347,12 +397,12 @@ export default class City {
     this.makeStaticLights(ap, ac, ab, as);
   }
 
-  heightAt(x, z) {
+  heightAt(x, z, pad = 1) {
     let h = 0;
     const g = this.hGrid;
     if (g) {
       const gx = Math.floor((x - g.x0) / g.cell), gz = Math.floor((z - g.z0) / g.cell);
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -pad; dz <= pad; dz++) for (let dx = -pad; dx <= pad; dx++) {
         const cx = gx + dx, cz = gz + dz;
         if (cx >= 0 && cz >= 0 && cx < g.w && cz < g.h) h = Math.max(h, g.data[cz * g.w + cx]);
       }
@@ -582,7 +632,7 @@ export default class City {
           g.position.set(0, 0.04, z + dir * 0.6);
           if (dir < 0) g.rotation.y = Math.PI;
           this.scene.add(g);
-          this.streetcars.push({ g, dir, phase: k * 230 + rand() * 120 });
+          this.streetcars.push({ g, dir, line: z === META.king ? "king" : "queen", phase: k * 230 + rand() * 120 });
         }
       }
     }
@@ -765,31 +815,48 @@ export default class City {
     this.camera.aspect = w / h;
   }
 
+  // Where the scroll-driven camera wants to be right now (written into sPos, sLook, sFov).
+  scrollPose(dt) {
+    const N = STATIONS.length - 1, t = this.t, k = this.time;
+    this.posCurve.getPoint(t / N, this.sPos);
+    this.lookCurve.getPoint(t / N, this.sLook);
+    if (!this.reduced) { this.sPos.x += Math.sin(k * 0.2) * 0.6; this.sPos.y += Math.sin(k * 0.31) * 0.3; }
+    const need = this.heightAt(this.sPos.x, this.sPos.z) + 3;
+    const want = Math.max(0, need - this.sPos.y);
+    this.lift = this.snap || dt === 0 ? want : this.lift + (want - this.lift) * (1 - Math.exp(-dt * 8));
+    this.sPos.y += this.lift;
+    const i = Math.min(N - 1, Math.floor(t)), f = t - i, ff = f * f * (3 - 2 * f);
+    let fov = STATIONS[i].fov + (STATIONS[i + 1].fov - STATIONS[i].fov) * ff;
+    if (this.aspect < 0.8) fov = Math.min(70, fov * 1.3);
+    this.sFov = fov;
+  }
+
+  setFov(fov) {
+    if (Math.abs(this.camera.fov - fov) > 1e-3) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+  }
+
   tick(now) {
     this.raf = requestAnimationFrame(this.tick);
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
+    this.now = now / 1000;
     if (!this.reduced) this.time += dt;
     this.t = this.snap ? this.target : this.t + (this.target - this.t) * (1 - Math.exp(-dt * (this.reduced ? 12 : 3)));
-    const N = STATIONS.length - 1, s = this.shared, k = this.time, t = this.t;
+    const s = this.shared, k = this.time, t = this.t;
 
-    this.posCurve.getPoint(t / N, this.tmpPos);
-    this.lookCurve.getPoint(t / N, this.tmpLook);
-    if (!this.reduced) { this.tmpPos.x += Math.sin(k * 0.2) * 0.6; this.tmpPos.y += Math.sin(k * 0.31) * 0.3; }
-    const need = this.heightAt(this.tmpPos.x, this.tmpPos.z) + 3;
-    const want = Math.max(0, need - this.tmpPos.y);
-    this.lift = this.snap ? want : this.lift + (want - this.lift) * (1 - Math.exp(-dt * 8));
-    this.tmpPos.y += this.lift;
-    this.camera.position.copy(this.tmpPos);
-    this.camera.lookAt(this.tmpLook);
-    const i = Math.min(N - 1, Math.floor(t)), f = t - i, ff = f * f * (3 - 2 * f);
-    let fov = STATIONS[i].fov + (STATIONS[i + 1].fov - STATIONS[i].fov) * ff;
-    if (this.aspect < 0.8) fov = Math.min(70, fov * 1.3);
-    if (Math.abs(this.camera.fov - fov) > 1e-3) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+    this.scrollPose(dt);
+    if (this.fly) this.updateFly();
+    else if (this.mode === "explore") this.updateExplore(dt);
+    else {
+      this.camera.position.copy(this.sPos);
+      this.camera.lookAt(this.sLook);
+      this.curLook.copy(this.sLook);
+      this.setFov(this.sFov);
+    }
 
     s.uTime.value = k;
     if (this.finish) this.finish.uniforms.uTime.value = k;
-    const aerial = Math.max(0, 1 - Math.abs(t - 4) * 1.2);
+    const aerial = this.mode === "scroll" ? Math.max(0, 1 - Math.abs(t - 4) * 1.2) : sstep(70, 280, this.camera.position.y);
     s.uFogDensity.value = this.look.fogDensity * (1 - 0.5 * aerial);
     this.scene.fog.density = s.uFogDensity.value;
     s.uLed.value.copy(s.uLedA.value).lerp(s.uLedB.value, 0.5 + 0.5 * Math.sin(k * 0.8 - 6));
@@ -810,7 +877,255 @@ export default class City {
     pa.needsUpdate = true;
 
     this.composer.render();
-    if (this.mini && this.frame++ % 2 === 0) this.drawMinimap();
+    if (this.labelEls && this.mode === "explore") this.updateLabels();
+    if (this.mini && this.frame % 2 === 0) this.drawMinimap();
+    this.frame++;
+  }
+
+  // ---------- explore mode ----------
+  exploreFov() { return this.aspect < 0.8 ? 64 : 50; }
+
+  // Free camera over the whole map: drag to pan, right-drag or two fingers to turn, scroll or pinch to zoom, WASD to fly.
+  setExplore(on) {
+    if (on === (this.mode === "explore")) return;
+    if (this.frame === 0) { this.scrollPose(0); this.camera.position.copy(this.sPos); this.curLook.copy(this.sLook); }
+    if (on) {
+      this.mode = "explore";
+      const c = (this.controls = new MapControls(this.camera, this.canvas));
+      Object.assign(c, {
+        enabled: false, enableDamping: true, dampingFactor: 0.09, zoomToCursor: true,
+        minDistance: 10, maxDistance: 620, minPolarAngle: 0.06, maxPolarAngle: 1.47,
+        rotateSpeed: 0.55, zoomSpeed: 1.1, panSpeed: 1,
+      });
+      window.addEventListener("keydown", this.onKey);
+      window.addEventListener("keyup", this.onKey);
+      window.addEventListener("blur", this.onBlur);
+      this.overview(2.2);
+    } else {
+      this.mode = "leaving";
+      this.follow = null;
+      this.keys.clear();
+      window.removeEventListener("keydown", this.onKey);
+      window.removeEventListener("keyup", this.onKey);
+      window.removeEventListener("blur", this.onBlur);
+      if (this.controls) { this.controls.dispose(); this.controls = null; this.canvas.style.touchAction = ""; }
+      for (const p of this.places) if (p.node) { p.shown = false; p.node.classList.remove("on"); p.node.style.opacity = "0"; }
+      this.startFly(() => ({ pos: this.sPos, look: this.sLook, fov: this.sFov }), 1.7, () => { this.mode = "scroll"; });
+    }
+  }
+
+  startFly(to, dur, then) {
+    const end = typeof to === "function" ? to() : to;
+    const span = this.camera.position.distanceTo(end.pos);
+    this.follow = null;
+    if (this.controls) this.controls.enabled = false;
+    this.fly = {
+      p0: this.camera.position.clone(), l0: this.curLook.clone(), f0: this.camera.fov, to, then,
+      start: this.now, dur: this.reduced || this.snap ? 0.001 : dur * clamp(0.55 + span / 600, 0.6, 1.2), arc: Math.min(70, span * 0.16),
+    };
+    this.emitInfo(true);
+  }
+
+  updateFly() {
+    const f = this.fly, u = Math.min(1, (this.now - f.start) / f.dur);
+    const e = u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    const to = typeof f.to === "function" ? f.to() : f.to;
+    const cam = this.camera.position;
+    cam.lerpVectors(f.p0, to.pos, e);
+    cam.y += Math.sin(Math.PI * e) * f.arc;
+    cam.y = Math.max(cam.y, this.heightAt(cam.x, cam.z) + 3, 1.5);
+    this.curLook.lerpVectors(f.l0, to.look, e);
+    this.camera.lookAt(this.curLook);
+    this.setFov(f.f0 + (to.fov - f.f0) * e);
+    if (u >= 1) { this.fly = null; f.then?.(); }
+  }
+
+  // Give the camera back to the person once a flight lands.
+  handOver(look) {
+    if (!this.controls) return;
+    this.controls.target.copy(look);
+    this.controls.enabled = true;
+    this.controls.update();
+  }
+
+  overview(dur = 1.8) {
+    if (this.mode !== "explore") return;
+    const o = this.aspect < 0.8 ? OVERVIEW_TALL : OVERVIEW, look = new THREE.Vector3(...o.look);
+    this.startFly({ pos: new THREE.Vector3(...o.pos), look, fov: this.exploreFov() }, dur, () => this.handOver(look));
+  }
+
+  // Fly to a named place, keeping roughly the same compass heading so the map doesn't spin.
+  flyTo(id) {
+    const p = this.places.find((q) => q.id === id);
+    if (!p || this.mode !== "explore") return;
+    const look = new THREE.Vector3(p.at[0], p.focus, p.at[1]);
+    const cam = this.camera.position;
+    let az = Math.atan2(cam.z - look.z, cam.x - look.x);
+    if (Math.hypot(cam.x - look.x, cam.z - look.z) < 1) az = Math.PI / 2;
+    const pos = new THREE.Vector3(
+      look.x + Math.cos(az) * Math.cos(p.el) * p.dist,
+      look.y + Math.sin(p.el) * p.dist,
+      look.z + Math.sin(az) * Math.cos(p.el) * p.dist,
+    );
+    pos.y = Math.max(pos.y, this.heightAt(pos.x, pos.z) + 8);
+    this.startFly({ pos, look, fov: this.exploreFov() }, 1.8, () => this.handOver(look));
+  }
+
+  // Glide to a point picked on the minimap, keeping the current viewing angle.
+  flyToPoint(x, z) {
+    if (this.mode !== "explore" || !this.controls) return;
+    const t = this.controls.target, off = this.v1.copy(this.camera.position).sub(t);
+    const look = new THREE.Vector3(clamp(x, BX0 - 40, BX1 + 40), 0, clamp(z, BZ0 - 20, 270));
+    const pos = look.clone().add(off);
+    pos.y = Math.max(pos.y, this.heightAt(pos.x, pos.z) + 8);
+    this.startFly({ pos, look, fov: this.exploreFov() }, 1.3, () => this.handOver(look));
+  }
+
+  // Ride along behind a streetcar on King Street. Orbit around it freely; WASD or a fly-to gets you off.
+  ride() {
+    if (this.mode !== "explore" || !this.streetcars) return;
+    if (this.follow) { this.follow = null; this.emitInfo(true); return; }
+    let car = null, best = -1;
+    for (const c of this.streetcars) {
+      if (c.line !== "king") continue;
+      const left = c.dir > 0 ? BX1 - c.g.position.x : c.g.position.x - BX0;
+      if (left > best) { best = left; car = c; }
+    }
+    if (!car) return;
+    const chase = () => {
+      const p = car.g.position;
+      this.chasePos.set(p.x - car.dir * 10, 3.6, p.z + 0.01);
+      this.chaseLook.set(p.x + car.dir * 6, 1.4, p.z);
+      return { pos: this.chasePos, look: this.chaseLook, fov: this.exploreFov() + 6 };
+    };
+    this.startFly(chase, 1.9, () => {
+      this.handOver(this.chaseLook);
+      this.follow = { car, last: car.g.position.clone() };
+      this.emitInfo(true);
+    });
+  }
+
+  onKey(e) {
+    const key = e.key.toLowerCase();
+    this.fast = e.shiftKey;
+    if (!MOVE_KEYS.has(key)) return;
+    if (e.type === "keyup") { this.keys.delete(key); return; }
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target?.closest?.("input, textarea, select, [contenteditable]")) return;
+    this.keys.add(key);
+    e.preventDefault();
+  }
+
+  updateExplore(dt) {
+    const c = this.controls;
+    if (!c) return;
+    const cam = this.camera.position, t = c.target, K = this.keys;
+    if (K.size) {
+      const has = (...names) => (names.some((n) => K.has(n)) ? 1 : 0);
+      const fwd = this.camera.getWorldDirection(this.fwd);
+      fwd.y = 0;
+      fwd.normalize();
+      const dist = cam.distanceTo(t), sp = Math.max(16, dist * 0.75) * dt * (this.fast ? 2.6 : 1);
+      const f = has("w", "arrowup") - has("s", "arrowdown"), r = has("d", "arrowright") - has("a", "arrowleft");
+      const move = this.v1.set(fwd.x * f - fwd.z * r, 0, fwd.z * f + fwd.x * r).multiplyScalar(sp);
+      cam.add(move);
+      t.add(move);
+      const turn = (has("e") - has("q")) * 1.3 * dt;
+      if (turn) {
+        const ox = cam.x - t.x, oz = cam.z - t.z, cs = Math.cos(turn), sn = Math.sin(turn);
+        cam.x = t.x + ox * cs - oz * sn;
+        cam.z = t.z + ox * sn + oz * cs;
+      }
+      const zoom = has("=", "+") - has("-", "_");
+      if (zoom) {
+        const off = this.v2.copy(cam).sub(t), len = clamp(off.length() * (1 - zoom * dt * 1.6), c.minDistance, c.maxDistance);
+        cam.copy(t).add(off.setLength(len));
+      }
+      if (f || r) this.follow = null;
+    }
+    if (this.follow) {
+      const p = this.follow.car.g.position, d = this.v1.copy(p).sub(this.follow.last);
+      if (Math.abs(d.x) > 30) { this.follow = null; this.emitInfo(true); } // the car looped back to the start of the line
+      else { cam.add(d); t.add(d); this.follow.last.copy(p); }
+    }
+    c.update();
+    // keep the view over the map, and the camera out of the buildings and the lake
+    const nx = clamp(t.x, BX0 - 40, BX1 + 40), nz = clamp(t.z, BZ0 - 20, 270), ny = clamp(t.y, 0, 120);
+    if (nx !== t.x || ny !== t.y || nz !== t.z) {
+      cam.x += nx - t.x; cam.y += ny - t.y; cam.z += nz - t.z;
+      t.set(nx, ny, nz);
+    }
+    const floor = Math.max(1.5, this.follow ? this.heightAt(cam.x, cam.z, 0) + 1.4 : this.heightAt(cam.x, cam.z) + 2.5);
+    if (cam.y < floor) cam.y = floor;
+    this.camera.lookAt(t);
+    this.curLook.copy(t);
+    this.setFov(this.camera.fov + (this.exploreFov() + (this.follow ? 6 : 0) - this.camera.fov) * (1 - Math.exp(-dt * 4)));
+    if (this.now - this.infoAt > 0.25) this.emitInfo();
+  }
+
+  // Tell the page where we are: the nearest named place, or the lake, and how high up.
+  emitInfo(force = false) {
+    if (!this.onInfo) return;
+    this.infoAt = this.now;
+    const t = this.controls ? this.controls.target : this.curLook, cam = this.camera.position;
+    let district = t.z > shoreAt(t.x) + 4 ? (onIsland(t.x, t.z) ? "Toronto Islands" : "Lake Ontario") : "Downtown Toronto", best = 85;
+    for (const p of this.places) {
+      const d = Math.hypot(p.at[0] - t.x, p.at[1] - t.z);
+      if (d < best) { best = d; district = p.name; }
+    }
+    const info = { district, alt: Math.max(0, Math.round((cam.y * 5) / 5) * 5), riding: !!this.follow, flying: !!this.fly };
+    const old = this.info;
+    if (force || info.district !== old.district || info.alt !== old.alt || info.riding !== old.riding || info.flying !== old.flying) {
+      this.info = info;
+      this.onInfo(info);
+    }
+  }
+
+  // ---------- map pins ----------
+  buildLabels(root) {
+    this.labelEls = root;
+    for (const p of this.places) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "place";
+      el.tabIndex = -1;
+      el.innerHTML = `<span class="place-pin"><span class="place-name"></span>${p.note ? '<span class="place-note"></span>' : ""}</span>`;
+      el.querySelector(".place-name").textContent = p.name;
+      if (p.note) el.querySelector(".place-note").textContent = p.note;
+      el.addEventListener("click", () => this.flyTo(p.id));
+      root.appendChild(el);
+      p.node = el;
+      p.shown = false;
+    }
+  }
+
+  updateLabels() {
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight, cam = this.camera.position, v = this.v2;
+    const order = this.places.slice().sort((a, b) => cam.distanceToSquared(a.pos) - cam.distanceToSquared(b.pos));
+    const placed = [];
+    for (const p of order) {
+      const d = cam.distanceTo(p.pos);
+      v.copy(p.pos).project(this.camera);
+      const x = (v.x * 0.5 + 0.5) * w, y = (-v.y * 0.5 + 0.5) * h;
+      let show = !this.fly && v.z < 1 && x > 40 && x < w - 40 && y > 150 && y < h - 20 && d > 16 && d < 950;
+      if (show) for (const q of placed) if (Math.abs(q.x - x) < (q.w + p.w) / 2 + 6 && Math.abs(q.y - y) < 34) { show = false; break; }
+      if (show) {
+        placed.push({ x, y, w: p.w });
+        p.node.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+        p.node.style.opacity = String(1 - sstep(620, 950, d));
+        if (!p.measured && p.node.firstChild.offsetWidth) { p.w = p.node.firstChild.offsetWidth; p.measured = true; }
+      }
+      if (show !== p.shown) { p.shown = show; p.node.classList.toggle("on", show); if (!show) p.node.style.opacity = "0"; }
+    }
+  }
+
+  // Click on the minimap to glide there.
+  pickMinimap(clientX, clientY) {
+    const m = this.miniView;
+    if (!m || !this.mini) return;
+    const r = this.mini.getBoundingClientRect(), S = this.mini.width;
+    const px = ((clientX - r.left) / r.width) * S - m.R, py = ((clientY - r.top) / r.height) * S - m.R;
+    const cs = Math.cos(-m.ang), sn = Math.sin(-m.ang);
+    this.flyToPoint((px * cs - py * sn) / m.sc + m.cx, (px * sn + py * cs) / m.sc + m.cz);
   }
 
   // ---------- HUD minimap ----------
@@ -834,11 +1149,13 @@ export default class City {
 
   drawMinimap() {
     const c = this.mini, g = this.miniCtx, S = c.width, R = S / 2;
-    const cam = this.camera.position;
-    const range = 140 + Math.min(260, cam.y * 0.6);
+    const exploring = this.mode === "explore" && this.controls;
+    const cam = exploring ? this.controls.target : this.camera.position;
+    const range = exploring ? clamp(this.camera.position.distanceTo(cam) * 0.85, 70, 430) : 140 + Math.min(260, cam.y * 0.6);
     const sc = R / range;
     this.camera.getWorldDirection(this.fwd);
     const ang = -Math.PI / 2 - Math.atan2(this.fwd.z, this.fwd.x);
+    this.miniView = { cx: cam.x, cz: cam.z, ang, sc, R };
     g.clearRect(0, 0, S, S);
     g.save();
     g.beginPath(); g.arc(R, R, R - 2, 0, Math.PI * 2); g.clip();
@@ -857,6 +1174,11 @@ export default class City {
     }
     g.fillStyle = "rgba(200,210,255,0.6)"; g.beginPath(); g.arc(DOME.x, DOME.z, DOME.r, 0, Math.PI * 2); g.fill();
     g.fillStyle = "#ff4f9a"; g.beginPath(); g.arc(CN.x, CN.z, 6, 0, Math.PI * 2); g.fill();
+    if (exploring) {
+      g.fillStyle = "#46dfff";
+      for (const p of this.places) { if (p.id === "cn") continue; g.beginPath(); g.arc(p.at[0], p.at[1], 3.2 / sc, 0, Math.PI * 2); g.fill(); }
+      if (this.follow) { const q = this.follow.car.g.position; g.fillStyle = "#ffc457"; g.beginPath(); g.arc(q.x, q.z, 4.5 / sc, 0, Math.PI * 2); g.fill(); }
+    }
     g.restore();
     const u = S / 150;
     g.fillStyle = "#fff";
@@ -868,6 +1190,11 @@ export default class City {
 
   dispose() {
     cancelAnimationFrame(this.raf);
+    window.removeEventListener("keydown", this.onKey);
+    window.removeEventListener("keyup", this.onKey);
+    window.removeEventListener("blur", this.onBlur);
+    this.controls?.dispose();
+    if (this.labelEls) this.labelEls.replaceChildren();
     this.ro.disconnect();
     this.composer.dispose?.();
     this.renderer.dispose();

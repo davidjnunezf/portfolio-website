@@ -64,7 +64,7 @@ main { position: relative; z-index: 1; }
 .topbar::before { content: ""; position: absolute; inset: 0 0 -36px; z-index: -1; pointer-events: none; background: linear-gradient(rgba(5, 5, 20, 0.7), rgba(5, 5, 20, 0)); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); -webkit-mask-image: linear-gradient(#000 50%, transparent); mask-image: linear-gradient(#000 50%, transparent); opacity: 0; transition: opacity 0.4s ease; }
 .topbar.scrolled::before { opacity: 1; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font: 600 19px/1 var(--sans); letter-spacing: -0.01em; text-decoration: none; justify-self: start; }
-.topbar .pill { justify-self: end; }
+.topbar-actions { justify-self: end; display: flex; align-items: center; gap: 10px; }
 .sidenav { position: fixed; left: max(2vw, 14px); top: 50%; transform: translateY(-50%); z-index: 10; display: flex; flex-direction: column; gap: 2px; }
 .sidenav a { display: flex; align-items: center; gap: 12px; height: 26px; text-decoration: none; }
 .sidenav-tick { width: 14px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.45); transition: width 0.3s ease, background 0.3s ease; }
@@ -78,6 +78,48 @@ main { position: relative; z-index: 1; }
 .hud-district { font: 800 26px/1 var(--display); animation: district 0.6s ease; }
 .hud-time { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 @keyframes district { from { opacity: 0; transform: translateY(8px); } }
+
+/* ---------- explore the city ---------- */
+html.exploring { overflow: hidden; }
+main, .sidenav { transition: opacity 0.5s ease 0.2s, visibility 0s linear 0s; }
+.exploring main, .exploring .sidenav { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.4s ease, visibility 0s linear 0.4s; }
+.exploring .scene-shade { opacity: 0 !important; transition: opacity 0.6s ease; }
+.pill-explore { gap: 9px; padding: 6px 20px 6px 16px; }
+.hero-explore { gap: 10px; padding: 6px 22px 6px 18px; margin-top: 2px; }
+.minimap { transition: width 0.4s ease, height 0.4s ease; }
+.hud.exploring { opacity: 1 !important; }
+.exploring .minimap { width: 160px; height: 160px; pointer-events: auto; cursor: crosshair; }
+
+/* map pins, positioned every frame by the city */
+.places { position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; }
+html:not(.exploring) .places { visibility: hidden; }
+.place { position: absolute; left: 0; top: 0; width: 0; height: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; opacity: 0; pointer-events: none; cursor: pointer; transition: opacity 0.3s ease; will-change: transform; }
+.place.on { pointer-events: auto; }
+.place::after { content: ""; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 0 3px rgba(70, 223, 255, 0.25), 0 0 12px var(--cyan); }
+.place-pin { position: absolute; left: 0; bottom: 14px; width: max-content; transform: translateX(-50%); display: grid; justify-items: center; gap: 3px; padding: 7px 12px 8px; border-radius: 10px; white-space: nowrap; background: rgba(7, 8, 24, 0.8); border: 1px solid rgba(255, 255, 255, 0.24); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); transition: border-color 0.2s ease, background 0.2s ease; }
+.place-pin::after { content: ""; position: absolute; left: 50%; top: 100%; width: 2px; height: 11px; margin-left: -1px; background: linear-gradient(rgba(255, 255, 255, 0.75), rgba(70, 223, 255, 0.4)); }
+.place-name { font: 700 17px/1 var(--display); letter-spacing: 0.03em; }
+.place-note { font: 600 11px/1 var(--sans); color: var(--pink); letter-spacing: 0.02em; }
+.place:hover .place-pin, .place:focus-visible .place-pin { border-color: var(--cyan); background: rgba(10, 30, 48, 0.9); }
+
+/* the explore controls */
+.explore { position: fixed; inset: 0; z-index: 8; pointer-events: none; }
+.explore > * { opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity 0.4s ease, transform 0.4s ease, visibility 0s linear 0.4s; }
+.explore.on > * { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition: opacity 0.6s ease 0.9s, transform 0.6s ease 0.9s, visibility 0s linear 0s; }
+.explore-places { position: absolute; left: max(2vw, 14px); top: 92px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 14px; max-height: calc(100svh - 320px); overflow-y: auto; border-radius: 18px; background: rgba(7, 8, 24, 0.66); border: 1px solid var(--glass-edge); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); scrollbar-width: thin; }
+.explore-title { margin: 2px 6px 6px; font: 600 12px/1 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-2); }
+.chip { flex: none; min-height: 36px; padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.13); background: rgba(255, 255, 255, 0.06); color: var(--ink); font: 500 14px/1 var(--sans); white-space: nowrap; cursor: pointer; transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease; }
+.chip:hover { border-color: var(--cyan); background: rgba(70, 223, 255, 0.12); }
+.chip-ride { margin-top: 6px; color: var(--amber); border-color: rgba(255, 196, 87, 0.55); }
+.chip-ride:hover { border-color: var(--amber); background: rgba(255, 196, 87, 0.12); }
+.chip-ride.on { background: var(--amber); color: #1d1405; border-color: var(--amber); }
+.explore-looks { position: absolute; right: var(--gutter); bottom: 26px; display: flex; gap: 2px; padding: 5px; border-radius: 999px; background: rgba(7, 8, 24, 0.72); border: 1px solid var(--glass-edge); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.explore-looks button { min-height: 38px; padding: 8px 16px; border: 0; border-radius: 999px; background: none; color: var(--ink-2); font: 600 14px/1 var(--sans); cursor: pointer; }
+.explore-looks button:hover { color: var(--ink); }
+.explore-looks button.on { background: var(--ink); color: #0b0b1e; }
+.explore-hint { position: absolute; left: 0; right: 0; top: 88px; width: fit-content; max-width: min(860px, 70vw); margin: 0 auto; padding: 10px 16px; border-radius: 12px; text-align: center; font-size: 14px; color: var(--ink); background: rgba(7, 8, 24, 0.72); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.explore.on > .explore-hint { pointer-events: none; }
+.explore.on > .explore-hint.gone { opacity: 0; transition: opacity 0.8s ease; }
 
 /* ---------- home ---------- */
 .hero { position: relative; }
@@ -201,6 +243,15 @@ main { position: relative; z-index: 1; }
   .minimap { width: 84px; height: 84px; }
   .hud { bottom: 14px; }
   .hud-district { font-size: 20px; }
+  .exploring .minimap { width: 108px; height: 108px; }
+  .explore-places { left: 0; right: 0; top: 68px; flex-direction: row; align-items: center; max-height: none; overflow-x: auto; overflow-y: hidden; padding: 8px 14px; border: 0; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); }
+  .explore-places::-webkit-scrollbar { display: none; }
+  .explore-title { display: none; }
+  .chip { background: rgba(7, 8, 24, 0.76); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+  .chip-ride { margin-top: 0; }
+  .explore-looks { top: 120px; bottom: auto; right: 14px; }
+  .explore-looks button { min-height: 34px; padding: 7px 12px; font-size: 13px; }
+  .explore-hint { top: auto; bottom: 150px; font-size: 13px; }
 }
 @media (max-width: 600px) {
   .screen { padding-top: 96px; padding-bottom: 120px; }
@@ -221,4 +272,7 @@ main { position: relative; z-index: 1; }
   .footer { grid-template-columns: 1fr; justify-items: center; text-align: center; }
   .footer > span:last-child { justify-self: center; }
   .hud:not(.at-home) { opacity: 0; }
+  .pill-explore { width: 42px; padding: 0; justify-content: center; }
+  .pill-explore-text { display: none; }
+  .exploring .brand span { display: none; }
 }

@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Scene from "./components/Scene";
 import ContactForm from "./components/ContactForm";
-import { Mark, Arrow, NeonIcon } from "./components/Icons";
+import { Mark, Arrow, NeonIcon, MapIcon } from "./components/Icons";
+import { PLACES } from "./world/City";
 import { profile, sections, services, experiences, projects, toolkit } from "./data";
 
 const sectionIds = sections.map((s) => s.id);
 const neonColours = ["pink", "cyan", "amber"];
+const startExploring = () => /[?&]explore\b/.test(window.location.search) || window.location.hash === "#explore";
+const FLY_TO = ["cn", "financial", "scotia", "union", "dome", "harbour", "hall", "market", "islands"];
+const WEATHER = [["neon", "Night"], ["dusk", "Dusk"], ["snow", "Snow"], ["rain", "Rain"]];
 
-function TopBar() {
+function TopBar({ exploring, onExplore, onExit }) {
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 60);
@@ -16,15 +20,29 @@ function TopBar() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
   return (
-    <header className={`topbar ${scrolled ? "scrolled" : ""}`}>
-      <a className="brand" href="#home" aria-label={`${profile.name}, back to top`}>
+    <header className={`topbar ${scrolled || exploring ? "scrolled" : ""}`}>
+      <a className="brand" href="#home" aria-label={`${profile.name}, back to top`} onClick={exploring ? (e) => { e.preventDefault(); onExit(); } : undefined}>
         <Mark />
         <span>{profile.name}</span>
       </a>
-      <a className="pill pill-pink" href="#contact">
-        Get in touch
-        <span className="pill-dot"><Arrow /></span>
-      </a>
+      <div className="topbar-actions">
+        {exploring ? (
+          <button type="button" className="pill pill-pink" onClick={onExit}>
+            Back to the portfolio
+            <span className="pill-dot"><Arrow dir="left" /></span>
+          </button>
+        ) : (
+          <>
+            <button type="button" className="pill pill-glass pill-explore" onClick={onExplore} aria-label="Explore the city">
+              <MapIcon /><span className="pill-explore-text">Explore the city</span>
+            </button>
+            <a className="pill pill-pink" href="#contact">
+              Get in touch
+              <span className="pill-dot"><Arrow /></span>
+            </a>
+          </>
+        )}
+      </div>
     </header>
   );
 }
@@ -43,7 +61,7 @@ function SideNav({ active }) {
 }
 
 // Minimap and district name in the corner, like an open-world game's HUD.
-function Hud({ active, minimapRef }) {
+function Hud({ active, minimapRef, exploring, info, worldRef }) {
   const fmt = () => new Intl.DateTimeFormat("en-CA", { hour: "numeric", minute: "2-digit", timeZone: "America/Toronto" }).format(new Date());
   const [time, setTime] = useState(fmt);
   useEffect(() => {
@@ -51,13 +69,60 @@ function Hud({ active, minimapRef }) {
     return () => clearInterval(id);
   }, []);
   const quiet = ["route", "work", "contact"].includes(sections[active]?.id);
+  const district = exploring ? info.district || "Downtown Toronto" : sections[active]?.district;
   return (
-    <div className={`hud ${quiet ? "quiet" : ""} ${active === 0 ? "at-home" : ""}`} aria-hidden="true">
-      <canvas ref={minimapRef} className="minimap" width="240" height="240" />
+    <div className={`hud ${exploring ? "exploring" : quiet ? "quiet" : ""} ${active === 0 ? "at-home" : ""}`} aria-hidden="true">
+      <canvas
+        ref={minimapRef}
+        className="minimap"
+        width="240"
+        height="240"
+        onClick={exploring ? (e) => worldRef.current?.pickMinimap(e.clientX, e.clientY) : undefined}
+        title={exploring ? "Click the map to go there" : undefined}
+      />
       <div className="hud-text">
-        <span className="hud-district" key={active}>{sections[active]?.district}</span>
-        <span className="hud-time">Toronto {time}</span>
+        <span className="hud-district" key={district}>{district}</span>
+        <span className="hud-time">{exploring ? `${info.riding ? "On the 504 King · " : ""}${info.alt ?? 0} m up · ` : "Toronto "}{time}</span>
       </div>
+    </div>
+  );
+}
+
+// Explore mode: places to fly to, the weather, and a hint about the controls.
+function Explore({ exploring, info, worldRef }) {
+  const [look, setLook] = useState("neon");
+  const [hint, setHint] = useState(true);
+  const touch = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+  useEffect(() => {
+    if (!exploring) return undefined;
+    setHint(true);
+    const id = setTimeout(() => setHint(false), 9000);
+    return () => clearTimeout(id);
+  }, [exploring]);
+  const places = FLY_TO.map((id) => PLACES.find((p) => p.id === id));
+  const pickLook = (id) => { setLook(id); worldRef.current?.setLook(id); };
+  return (
+    <div className={`explore ${exploring ? "on" : ""}`} aria-hidden={!exploring} {...(exploring ? {} : { inert: "" })}>
+      <nav className="explore-places" aria-label="Fly to a place">
+        <h2 className="explore-title">Places</h2>
+        <button type="button" className="chip" onClick={() => worldRef.current?.overview()}>Overview</button>
+        {places.map((p) => (
+          <button type="button" className="chip" key={p.id} onClick={() => worldRef.current?.flyTo(p.id)}>{p.name}</button>
+        ))}
+        <button type="button" className={`chip chip-ride ${info.riding ? "on" : ""}`} aria-pressed={!!info.riding} onClick={() => worldRef.current?.ride()}>
+          {info.riding ? "Get off the 504" : "Ride the 504 King"}
+        </button>
+      </nav>
+      <div className="explore-looks" role="radiogroup" aria-label="Weather">
+        {WEATHER.map(([id, label]) => (
+          <button type="button" key={id} role="radio" aria-checked={look === id} className={look === id ? "on" : ""} onClick={() => pickLook(id)}>{label}</button>
+        ))}
+      </div>
+      <p className={`explore-hint ${hint ? "" : "gone"}`}>
+        {touch
+          ? "Drag to move · Pinch to zoom · Twist two fingers to turn · Tap a pin to go there"
+          : "Drag to move · Right-drag to turn · Scroll to zoom · WASD to fly · Click a pin to go there"}
+      </p>
     </div>
   );
 }
@@ -102,6 +167,19 @@ export default function App() {
   const [active, setActive] = useState(0);
   const onActive = useCallback((i) => setActive(i), []);
   const minimapRef = useRef(null);
+  const worldRef = useRef(null);
+  const [exploring, setExploring] = useState(startExploring);
+  const [info, setInfo] = useState({});
+  const explore = useCallback(() => setExploring(true), []);
+  const leave = useCallback(() => setExploring(false), []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("exploring", exploring);
+    if (!exploring) return undefined;
+    const onKey = (e) => { if (e.key === "Escape") setExploring(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [exploring]);
 
   useEffect(() => {
     const els = document.querySelectorAll(".reveal");
@@ -117,15 +195,19 @@ export default function App() {
 
   return (
     <>
-      <Scene sectionIds={sectionIds} onActive={onActive} minimapRef={minimapRef} />
-      <TopBar />
+      <Scene sectionIds={sectionIds} onActive={onActive} minimapRef={minimapRef} worldRef={worldRef} exploring={exploring} onInfo={setInfo} />
+      <TopBar exploring={exploring} onExplore={explore} onExit={leave} />
       <SideNav active={active} />
-      <Hud active={active} minimapRef={minimapRef} />
+      <Hud active={active} minimapRef={minimapRef} exploring={exploring} info={info} worldRef={worldRef} />
+      <Explore exploring={exploring} info={info} worldRef={worldRef} />
 
-      <main>
+      <main {...(exploring ? { inert: "" } : {})}>
         <section id="home" className="screen hero">
           <h1 className="display hero-name reveal">{profile.name}</h1>
           <p className="hero-role">{profile.role} in {profile.city}</p>
+          <button type="button" className="pill pill-glass hero-explore" onClick={explore}>
+            <MapIcon /> Explore the city
+          </button>
           <a className="scroll-cue" href="#about">
             <span>Scroll to start</span>
             <span className="scroll-line" />

@@ -5,17 +5,20 @@ import City from "../world/City";
 // The opening skyline stays bright; sections with more to read get more shade.
 const SHADE = [0, 0.55, 0.6, 0.35, 0.7, 0.5, 0.38];
 
-// Fixed full-screen WebGL city. Reads the page's scroll and flies the camera to match.
-export default function Scene({ sectionIds, onActive, minimapRef }) {
+// Fixed full-screen WebGL city. Reads the page's scroll and flies the camera to match,
+// or hands the camera to the visitor in explore mode.
+export default function Scene({ sectionIds, onActive, minimapRef, worldRef, exploring, onInfo }) {
   const canvasRef = useRef(null);
   const shadeRef = useRef(null);
+  const labelsRef = useRef(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let world;
     try {
-      world = new City(canvas, { reducedMotion: reduced, minimap: minimapRef?.current });
+      world = new City(canvas, { reducedMotion: reduced, minimap: minimapRef?.current, labels: labelsRef.current, onInfo });
+      if (worldRef) worldRef.current = world;
       document.documentElement.classList.add("has-world");
     } catch (err) {
       console.warn("WebGL unavailable, showing the flat skyline instead.", err);
@@ -62,10 +65,16 @@ export default function Scene({ sectionIds, onActive, minimapRef }) {
       window.removeEventListener("resize", onResize);
       ro.disconnect();
       world.dispose();
+      if (worldRef) worldRef.current = null;
     };
-  }, [sectionIds, onActive, minimapRef]);
+  }, [sectionIds, onActive, minimapRef, worldRef, onInfo]);
+
+  useEffect(() => {
+    worldRef?.current?.setExplore(exploring);
+  }, [exploring, worldRef]);
 
   return (
+    <>
     <div className="scene" aria-hidden="true">
       <div className="scene-fallback">
         <svg viewBox="0 0 1200 600" preserveAspectRatio="xMidYMax slice">
@@ -81,5 +90,7 @@ export default function Scene({ sectionIds, onActive, minimapRef }) {
       <canvas ref={canvasRef} className="scene-canvas" />
       <div ref={shadeRef} className="scene-shade" />
     </div>
+    <div ref={labelsRef} className="places" />
+    </>
   );
 }

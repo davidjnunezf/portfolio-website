@@ -10,6 +10,19 @@ A scroll-driven portfolio set in downtown Toronto at night, built from real map 
 - **After hours**: the tech stack as neon signs over the rooftops
 - **Contact**: email, GitHub and a contact form, looking back across the water
 
+## Explore the city
+
+"Explore the city" (top bar or the opening screen, or open the site with `?explore`) hides the page and hands over the camera:
+
+- drag to move, right-drag or twist two fingers to turn, scroll or pinch to zoom, WASD and Q/E on a keyboard (Shift to go faster)
+- a list of places and clickable map pins to fly to (CN Tower, Financial District, Scotia Plaza, Union Station, Rogers Centre, Harbourfront, City Hall and more)
+- click the minimap to glide to that spot
+- ride along behind a 504 King streetcar
+- switch between Night, Dusk, Snow and Rain
+- "Back to the portfolio" or Esc flies back to where you were on the page
+
+Places live in `PLACES` in `src/world/City.js`.
+
 ## The city
 
 About 5,800 real downtown buildings (footprints and heights), the street network and rail lines come from OpenStreetMap, preprocessed into `src/world/toronto-city.json` (a base64-encoded Int16 array) (1 unit = 5 m, rotated 16.5° so the street grid runs along the axes) with `src/world/toronto-meta.json` for the shoreline and landmark positions. On top of that data the site adds lit windows, crowns, rooftop plant rooms and masts, the CN Tower and Rogers Centre as hand-built models, the elevated Gardiner, cars, streetcars on King and Queen, streetlights, street trees and moonlight shadows.
@@ -24,7 +37,7 @@ React 18, Vite 5 and plain Three.js with custom shaders, a moonlight shadow map 
 
 All copy, projects, experience, district names and the toolkit live in `src/data.js`. Camera stops for each section are in `STATIONS` in `src/world/City.js`; shaders and the lighting presets are in `src/world/shaders.js`.
 
-URL options for previews: `?snap` skips the camera easing, `?look=neon|dusk|snow|rain` switches the lighting, `?render=hd|cinema|pixel|comic` switches the render style, and `?lite` turns off anti-aliasing for slow machines.
+URL options for previews: `?explore` opens straight into explore mode, `?snap` skips the camera easing, `?look=neon|dusk|snow|rain` switches the lighting, `?render=hd|cinema|pixel|comic` switches the render style, and `?lite` turns off anti-aliasing for slow machines.
 
 ## Running it
 
