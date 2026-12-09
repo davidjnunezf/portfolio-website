@@ -915,6 +915,9 @@ export default class City {
       THREE, scene: this.scene, shared: this.shared, rand, META, roads: this.roads, rails: this.rails, shoreAt, ISLANDS,
       bounds: { x0: BX0, x1: BX1, z0: BZ0, z1: BZ1 }, places: this.places, camera: this.camera, mobile: this.mobile,
       heightAt: (x, z, pad) => this.heightAt(x, z, pad),
+      // polylines: makePath(Float32Array [x, z, ...]) -> { p, cum, len }; samplePath(path, distance, out) fills out.x/z and unit tangent out.tx/tz
+      makePath: (p) => this.makePath(p),
+      samplePath: (path, s, out) => this.samplePath(path, s, out),
       // latitude/longitude to map units (x east, z south)
       fromLatLon: (lat, lon) => {
         const e = ((lon - lon0) * Math.cos((lat0 * Math.PI) / 180) * 111320) / META.scale, n = ((lat - lat0) * 110574) / META.scale;
