@@ -4,7 +4,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import cityUrl from "./toronto.bin?url";
+import cityUrl from "./toronto-city.json?url";
 import META from "./toronto-meta.json";
 import {
   LOOKS, FINISH_FRAG, SIMPLE_VERT, BUILDING_MERGED_VERT, BUILDING_FRAG, GROUND_FRAG, ROAD_VERT, ROAD_FRAG,
@@ -138,8 +138,10 @@ export default class City {
 
   // ---------- data ----------
   async load() {
-    const buf = await (await fetch(cityUrl)).arrayBuffer();
-    const a = new Int16Array(buf);
+    const { data } = await (await fetch(cityUrl)).json();
+    const bin = atob(data), bytes = new Uint8Array(bin.length);
+    for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+    const a = new Int16Array(bytes.buffer);
     let i = 0;
     const take = () => a[i++];
     const poly = (n) => { const p = new Float32Array(n * 2); for (let k = 0; k < n * 2; k++) p[k] = take() / 10; return p; };

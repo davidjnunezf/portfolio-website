@@ -12,7 +12,7 @@ A scroll-driven portfolio set in downtown Toronto at night, built from real map 
 
 ## The city
 
-About 5,800 real downtown buildings (footprints and heights), the street network and rail lines come from OpenStreetMap, preprocessed into `src/world/toronto.bin` (1 unit = 5 m, rotated 16.5° so the street grid runs along the axes) with `src/world/toronto-meta.json` for the shoreline and landmark positions. On top of that data the site adds lit windows, crowns, rooftop plant rooms and masts, the CN Tower and Rogers Centre as hand-built models, the elevated Gardiner, cars, streetcars on King and Queen, streetlights, street trees and moonlight shadows.
+About 5,800 real downtown buildings (footprints and heights), the street network and rail lines come from OpenStreetMap, preprocessed into `src/world/toronto-city.json` (a base64-encoded Int16 array) (1 unit = 5 m, rotated 16.5° so the street grid runs along the axes) with `src/world/toronto-meta.json` for the shoreline and landmark positions. On top of that data the site adds lit windows, crowns, rooftop plant rooms and masts, the CN Tower and Rogers Centre as hand-built models, the elevated Gardiner, cars, streetcars on King and Queen, streetlights, street trees and moonlight shadows.
 
 Map data © OpenStreetMap contributors, available under the Open Database License (https://www.openstreetmap.org/copyright). The credit also appears in the site footer.
 
