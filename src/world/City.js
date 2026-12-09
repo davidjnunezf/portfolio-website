@@ -6,6 +6,8 @@ import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { MapControls } from "three/examples/jsm/controls/MapControls.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import cityUrl from "./toronto-city.json?url";
+import { LANDMARKS } from "./landmarks";
+import { FLAIR } from "./flair";
 import META from "./toronto-meta.json";
 import {
   LOOKS, FINISH_FRAG, SIMPLE_VERT, BUILDING_MERGED_VERT, BUILDING_FRAG, GROUND_FRAG, ROAD_VERT, ROAD_FRAG,
@@ -204,12 +206,27 @@ export default class City {
     this.roads = roads;
     this.rails = rails;
 
+    // hand-built landmarks replace the OpenStreetMap blocks they cover
+    const kit = (this.kit = this.makeKit());
+    const clear = LANDMARKS.flatMap((L) => L.clear || []);
+    const centre = (p) => { let x = 0, z = 0; for (let k = 0; k < p.length; k += 2) { x += p[k]; z += p[k + 1]; } return [(x * 2) / p.length, (z * 2) / p.length]; };
+    const kept = blds.filter((b) => { if (!clear.length) return true; const [x, z] = centre(b.pts); return !clear.some(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r); });
+    for (const L of LANDMARKS) for (const b of L.buildings?.(kit) || []) kept.push({ crown: 0, lit: 0.5, parapet: 0, tint: [0.3, 0.3, 0.32], style: 0, base: 0, ...b, custom: true });
+    blds.length = 0;
+    blds.push(...kept);
+
     const steps = [
       ["buildings", () => this.buildBuildings(blds)], ["ao", () => this.buildAO(blds)], ["roads", () => this.buildRoads(roads)],
       ["furniture", () => this.buildStreetFurniture(roads)], ["traffic", () => this.buildTraffic(roads)], ["streetcars", () => this.buildStreetcars()],
       ["shadows", () => this.buildShadows()], ["minimap", () => this.buildMinimapPaths()],
     ];
     for (const [, fn] of steps) fn();
+    this.animated = [];
+    for (const L of [...LANDMARKS, ...FLAIR]) {
+      const obj = L.extras?.(kit) ?? L.build?.(kit);
+      if (obj) this.scene.add(obj);
+      if (L.update) this.animated.push(L);
+    }
     // map pins float just above the tallest roof around them
     for (const p of this.places) {
       if (p.y != null) continue;
@@ -297,7 +314,7 @@ export default class City {
     this.mastTips = [];
     for (const b of blds) {
       const p = b.pts, n = p.length / 2;
-      if (b.top - b.base < 3) continue;
+      if (b.custom || b.top - b.base < 3) continue;
       b.parapet = 0.22;
       let cx = 0, cz = 0, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
       for (let k = 0; k < n; k++) { const x = p[k * 2], z = p[k * 2 + 1]; cx += x; cz += z; x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
@@ -865,6 +882,7 @@ export default class City {
     this.precipMat.uniforms.uCam.value.copy(this.camera.position);
 
     if (this.loaded) {
+      for (const L of this.animated) L.update(k, this.reduced ? 0 : dt, this);
       this.updateTraffic(this.reduced ? 0 : dt);
       for (const c of this.streetcars) {
         const span = BX1 - BX0;
@@ -880,6 +898,47 @@ export default class City {
     if (this.labelEls && this.mode === "explore") this.updateLabels();
     if (this.mini && this.frame % 2 === 0) this.drawMinimap();
     this.frame++;
+  }
+
+  // ---------- toolkit for landmark and flair modules (see landmarks/index.js and flair/index.js) ----------
+  makeKit() {
+    const ccw = (p) => {
+      let a = 0;
+      for (let i = 0, n = p.length / 2; i < n; i++) { const j = (i + 1) % n; a += p[i * 2] * p[j * 2 + 1] - p[j * 2] * p[i * 2 + 1]; }
+      if (a >= 0) return p;
+      const q = new Float32Array(p.length);
+      for (let i = 0, n = p.length / 2; i < n; i++) { q[i * 2] = p[(n - 1 - i) * 2]; q[i * 2 + 1] = p[(n - 1 - i) * 2 + 1]; }
+      return q;
+    };
+    const ang = (META.gridAngleDeg * Math.PI) / 180, lat0 = 43.64256, lon0 = -79.38706;
+    return {
+      THREE, scene: this.scene, shared: this.shared, rand, META, roads: this.roads, rails: this.rails, shoreAt, ISLANDS,
+      bounds: { x0: BX0, x1: BX1, z0: BZ0, z1: BZ1 }, places: this.places, camera: this.camera, mobile: this.mobile,
+      heightAt: (x, z, pad) => this.heightAt(x, z, pad),
+      // latitude/longitude to map units (x east, z south)
+      fromLatLon: (lat, lon) => {
+        const e = ((lon - lon0) * Math.cos((lat0 * Math.PI) / 180) * 111320) / META.scale, n = ((lat - lat0) * 110574) / META.scale;
+        return [e * Math.cos(ang) + n * Math.sin(ang), e * Math.sin(ang) - n * Math.cos(ang)];
+      },
+      // footprints
+      poly: (pts) => ccw(new Float32Array(pts.flat())),
+      rect: (x, z, hw, hd, rot = 0) => {
+        const c = Math.cos(rot), s = Math.sin(rot), out = [];
+        for (const [u, v] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]) out.push(x + u * c - v * s, z + u * s + v * c);
+        return ccw(new Float32Array(out));
+      },
+      ngon: (x, z, r, n, rot = 0) => {
+        const out = [];
+        for (let k = 0; k < n; k++) { const a = rot + (k / n) * Math.PI * 2; out.push(x + Math.cos(a) * r, z + Math.sin(a) * r); }
+        return ccw(new Float32Array(out));
+      },
+      inset: (p, f, cx, cz) => { const q = new Float32Array(p.length); for (let k = 0; k < p.length; k += 2) { q[k] = cx + (p[k] - cx) * f; q[k + 1] = cz + (p[k + 1] - cz) * f; } return q; },
+      block: (pts, opts) => ({ ...opts, pts: ccw(pts) }),
+      // glowing points (window lights, beacons): positions [x,y,z,...], colours [r,g,b,...], blink 0..1 (0 = steady), size in px
+      lights: (pos, col, blink, size) => this.makeStaticLights(pos, col, blink, size),
+      // flat unlit colours; values above 1 bloom
+      basic: (r, g, b, opts = {}) => new THREE.MeshBasicMaterial({ color: new THREE.Color(r, g, b), ...opts }),
+    };
   }
 
   // ---------- explore mode ----------
