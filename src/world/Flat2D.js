@@ -119,6 +119,7 @@ export default class Flat2D {
     this.frame = 0;
     this.filter = "";
     this.places = PLACES.map((p) => ({ ...p, h: p.y ?? 10 }));
+    if (new URLSearchParams(window.location.search).has("snap")) window.__flat = this; // test hook, like window.__city
     this.tick = this.tick.bind(this);
     this.onKey = this.onKey.bind(this);
     this.bindInput();
@@ -145,6 +146,7 @@ export default class Flat2D {
     }
     this.sky = null;
     this.map = null;
+    this.buildTraffic();
     this.ready = true;
     this.resize();
   }
@@ -325,12 +327,20 @@ export default class Flat2D {
     }
     g.fillStyle = hex(C.red);
     if (Math.floor(k * 1.5) % 2 === 0) g.fillRect(P(0), tower[0][0] - 1, 1, 1);
-    // Gardiner traffic
-    for (let n = 0; n < 40; n++) {
-      const dir = n % 2 ? 1 : -1, speed = 9 + hash(n) * 6;
-      const wx = X0 + ((((hash(n, 2) * (X1 - X0) + dir * k * speed) % (X1 - X0)) + (X1 - X0)) % (X1 - X0));
-      g.fillStyle = hex(dir > 0 ? rgb(255, 240, 200) : rgb(255, 50, 60));
-      g.fillRect(P(wx), gy - 1, 1, 1);
+    // traffic: eastbound cars show headlights, westbound ones taillights; the Gardiner on its deck, Lake Shore below
+    const roads = [[gy - 1, 70, 12], [G - 1, 34, 6]];
+    for (const [ry, count, base] of roads) {
+      for (let n = 0; n < count; n++) {
+        const dir = n % 2 ? 1 : -1, speed = base + hash(n, ry) * base * 0.5;
+        const wx = X0 + ((((hash(n, 2 + ry) * (X1 - X0) + dir * k * speed) % (X1 - X0)) + (X1 - X0)) % (X1 - X0));
+        const x = P(wx);
+        if (x < -3 || x > W + 3) continue;
+        g.fillStyle = hex([rgb(60, 62, 84), rgb(110, 40, 50), rgb(46, 64, 120), rgb(150, 120, 40)][n % 4]);
+        g.fillRect(x, ry, 3, 1);
+        g.fillStyle = dir > 0 ? "#fff4d6" : "#ff3048";
+        g.fillRect(dir > 0 ? x + 2 : x, ry, 1, 1);
+        if (dir > 0) { g.fillStyle = "rgba(255, 236, 180, 0.3)"; g.fillRect(x + 3, ry, 2, 1); }
+      }
     }
     // GO trains in and out of Union
     for (let n = 0; n < 2; n++) {
@@ -397,6 +407,8 @@ export default class Flat2D {
       const q = r.pts;
       for (let k = 2; k < q.length; k += 2) { const [x0, y0] = P(q[k - 2], q[k - 1]), [x1, y1] = P(q[k], q[k + 1]); R.line(x0, y0, x1, y1, C.gardiner, 4); }
     }
+    // remember the streets before buildings go on, so cars can hide behind anything drawn over them
+    const pre = R.u.slice();
     // buildings, north first so southern roofs overlap them; walls swept up to the lifted roof
     const list = this.blds.filter((b) => b.top >= 0.6).map((b) => {
       let zmax = -Infinity;
@@ -434,6 +446,8 @@ export default class Flat2D {
     R.rect(tx - 4, tz - Math.round(68 * LIFT) - 2, tx + 5, tz - Math.round(68 * LIFT) + 2, rgb(40, 36, 70));
     R.rect(tx - 4, tz - Math.round(68 * LIFT), tx + 5, tz - Math.round(68 * LIFT) + 1, C.amber);
     R.px(tx, tz - L - 1, C.red);
+    this.cover = new Uint8Array(MW * MH);
+    for (let k = 0; k < this.cover.length; k++) if (R.u[k] !== pre[k]) this.cover[k] = 1;
     this.map = R.canvas();
   }
 
@@ -450,6 +464,7 @@ export default class Flat2D {
     g.fillRect(0, 0, this.W, this.H);
     g.drawImage(this.map, -ox, -oy, MW * z, MH * z);
     const S = (x, y) => [Math.round((x - MX0) * z - ox), Math.round((y - MZ0) * z - oy)];
+    this.drawTraffic(g, z, ox, oy);
     // a streetcar running along King
     const k = this.time, span = 700, sxw = -260 + (((k * 5) % span) + span) % span;
     const [sx, sy] = S(sxw, -98.4);
@@ -475,6 +490,167 @@ export default class Flat2D {
     }
   }
 
+  // ---------- traffic on the 2D map ----------
+  // The roads arrive split at intersections, so their end points make a street network. Cars keep to the right,
+  // turn at junctions (mostly going straight), queue behind each other and stop at lights on the bigger crossings.
+  buildTraffic() {
+    const edges = [], nodes = [], grid = new Map();
+    const nodeAt = (x, z) => {
+      const gx = Math.round(x), gz = Math.round(z);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const n of grid.get(`${gx + a},${gz + b}`) || []) if (Math.hypot(nodes[n].x - x, nodes[n].z - z) < 1.1) return n;
+      nodes.push({ x, z, out: [], signal: false, off: 0 });
+      const k = `${gx},${gz}`;
+      if (!grid.has(k)) grid.set(k, []);
+      grid.get(k).push(nodes.length - 1);
+      return nodes.length - 1;
+    };
+    for (const r of this.roads) {
+      if (r.type > 3 || r.pts.length < 4) continue;
+      const q = r.pts, cum = [0];
+      for (let k = 2; k < q.length; k += 2) cum.push(cum[cum.length - 1] + Math.hypot(q[k] - q[k - 2], q[k + 1] - q[k - 1]));
+      const len = cum[cum.length - 1];
+      if (len < 1) continue;
+      const e = { type: r.type, pts: q, cum, len, a: nodeAt(q[0], q[1]), b: nodeAt(q[q.length - 2], q[q.length - 1]) };
+      edges.push(e);
+      nodes[e.a].out.push(edges.length - 1);
+      nodes[e.b].out.push(edges.length - 1);
+    }
+    // lights where three or more city streets meet (none on the Gardiner)
+    nodes.forEach((n, i) => {
+      n.signal = n.out.length >= 3 && n.out.every((k) => edges[k].type !== 0) && n.out.some((k) => edges[k].type <= 2);
+      n.off = hash(i, 7) * 16;
+    });
+    const PALETTE = [rgb(236, 236, 244), rgb(200, 40, 48), rgb(40, 70, 170), rgb(250, 200, 40), rgb(34, 34, 44), rgb(150, 154, 170), rgb(20, 110, 90), rgb(120, 30, 120)];
+    const cars = [];
+    const rnd = (() => { let sd = 9127; return () => (sd = (sd * 16807) % 2147483647) / 2147483647; })();
+    edges.forEach((e, i) => {
+      const per = e.type === 0 ? 14 : e.type === 1 ? 30 : e.type === 2 ? 46 : 70;
+      let n = e.len / per;
+      n = Math.floor(n) + (rnd() < n % 1 ? 1 : 0);
+      for (let k = 0; k < n; k++) {
+        cars.push({ e: i, dir: rnd() < 0.5 ? 0 : 1, s: rnd() * e.len, v: 0, max: (e.type === 0 ? 13 : e.type === 1 ? 7 : 6) * (0.85 + rnd() * 0.3), lane: e.type === 0 ? (rnd() < 0.5 ? 0.9 : 1.9) : e.type === 1 ? 1.1 : 0.8, col: PALETTE[Math.floor(rnd() * PALETTE.length)] });
+      }
+    });
+    this.traffic = { edges, nodes, cars };
+  }
+
+  // light state for a car reaching node n along axis ax (0: east-west, 1: north-south): 2 green, 1 amber, 0 red
+  light(n, ax) {
+    const t = (this.time + n.off) % 16;
+    const ph = ax === 0 ? t : (t + 8) % 16;
+    return ph < 6.5 ? 2 : ph < 8 ? 1 : 0;
+  }
+
+  // where a car is: point on the edge measured along its direction of travel, its heading, and its lane
+  carPose(c) {
+    const e = this.traffic.edges[c.e], q = e.pts, cum = e.cum;
+    const d = c.dir === 0 ? c.s : e.len - c.s;
+    let k = 1;
+    while (k < cum.length - 1 && cum[k] < d) k++;
+    const u = (d - cum[k - 1]) / Math.max(1e-6, cum[k] - cum[k - 1]);
+    const x0 = q[(k - 1) * 2], z0 = q[(k - 1) * 2 + 1], x1 = q[k * 2], z1 = q[k * 2 + 1];
+    let dx = x1 - x0, dz = z1 - z0;
+    const l = Math.hypot(dx, dz) || 1;
+    dx /= l; dz /= l;
+    if (c.dir === 1) { dx = -dx; dz = -dz; }
+    // drive on the right: right of heading (dx, dz) is (-dz, dx) with x east and z south
+    return { x: x0 + (x1 - x0) * u - dz * c.lane, z: z0 + (z1 - z0) * u + dx * c.lane, dx, dz };
+  }
+
+  updateTraffic(dt) {
+    const T = this.traffic;
+    if (!T) return;
+    const { edges, nodes, cars } = T, lanes = new Map();
+    for (const c of cars) {
+      const k = c.e * 4 + c.dir * 2 + (c.lane > 1.5 ? 1 : 0);
+      if (!lanes.has(k)) lanes.set(k, []);
+      lanes.get(k).push(c);
+    }
+    for (const list of lanes.values()) {
+      list.sort((a, b) => b.s - a.s);
+      for (let i = 0; i < list.length; i++) {
+        const c = list[i], e = edges[c.e], end = nodes[c.dir === 0 ? e.b : e.a];
+        let limit = Infinity;
+        const lead = list[i - 1];
+        if (lead && lead.e === c.e && lead.dir === c.dir) limit = lead.s - 4; // (a leader that just turned off no longer blocks)
+        if (end.signal) {
+          const q = e.pts, n = q.length;
+          const ax = c.dir === 0 ? Math.abs(q[n - 2] - q[n - 4]) >= Math.abs(q[n - 1] - q[n - 3]) : Math.abs(q[2] - q[0]) >= Math.abs(q[3] - q[1]);
+          const st = this.light(end, ax ? 0 : 1), line = e.len - 3;
+          if (st === 0 && c.s < line + 0.2) limit = Math.min(limit, line);
+          if (st === 1 && c.s < line - 2) limit = Math.min(limit, line);
+        }
+        // ease toward the speed limit, braking smoothly for whatever is ahead
+        const room = limit - c.s;
+        const want = Math.min(c.max, room === Infinity ? c.max : Math.sqrt(Math.max(0, 2 * 14 * room)));
+        c.v += Math.max(-30 * dt, Math.min(9 * dt, want - c.v));
+        c.s = Math.min(c.s + Math.max(0, c.v) * dt, limit === Infinity ? Infinity : Math.max(c.s, limit));
+        if (c.s >= e.len) this.turn(c, end, edges, nodes);
+      }
+    }
+  }
+
+  // pick the next street at a junction: prefer carrying straight on, never a U-turn unless it's a dead end
+  turn(c, node, edges) {
+    const e = edges[c.e], q = e.pts, n = q.length;
+    const hx = c.dir === 0 ? q[n - 2] - q[n - 4] : q[0] - q[2], hz = c.dir === 0 ? q[n - 1] - q[n - 3] : q[1] - q[3];
+    const hl = Math.hypot(hx, hz) || 1;
+    let best = -1, bestW = -Infinity;
+    for (const k of node.out) {
+      if (k === c.e) continue;
+      const f = edges[k], p = f.pts, m = p.length, fwd = Math.hypot(p[0] - node.x, p[1] - node.z) < Math.hypot(p[m - 2] - node.x, p[m - 1] - node.z);
+      const ox = fwd ? p[2] - p[0] : p[m - 4] - p[m - 2], oz = fwd ? p[3] - p[1] : p[m - 3] - p[m - 1];
+      const dot = (hx * ox + hz * oz) / (hl * (Math.hypot(ox, oz) || 1));
+      if ((e.type === 0) !== (f.type === 0) && dot < 0.5) continue; // the Gardiner only joins by its ramps
+      const w = dot * 1.4 + hash(c.s * 13.1 + k, this.time) * 1.6 + (f.type <= e.type ? 0.3 : 0);
+      if (w > bestW) { bestW = w; best = k; }
+    }
+    const over = c.s - e.len;
+    if (best < 0) { c.dir = 1 - c.dir; c.s = Math.min(over, e.len); c.v *= 0.3; return; }
+    const f = edges[best], p = f.pts, m = p.length;
+    c.e = best;
+    c.dir = Math.hypot(p[0] - node.x, p[1] - node.z) < Math.hypot(p[m - 2] - node.x, p[m - 1] - node.z) ? 0 : 1;
+    c.s = Math.min(over, f.len);
+    if (f.type === 0) { if (c.lane < 0.85) c.lane = 0.9; c.max = Math.max(c.max, 11); }
+    else { c.lane = f.type === 1 ? 1.1 : 0.8; c.max = Math.min(c.max, 7.5); }
+  }
+
+  drawTraffic(g, z, ox, oy) {
+    const T = this.traffic;
+    if (!T) return;
+    const W = this.W, H = this.H, cover = this.cover;
+    const cell = (mx, my, col) => {
+      if (mx < 0 || my < 0 || mx >= MW || my >= MH || (cover && cover[my * MW + mx])) return;
+      const sx = mx * z - ox, sy = my * z - oy;
+      if (sx < -z || sy < -z || sx > W || sy > H) return;
+      g.fillStyle = col;
+      g.fillRect(sx, sy, z, z);
+    };
+    const glow = ["rgba(255, 236, 180, 0.34)", "rgba(255, 236, 180, 0.16)"];
+    for (const c of T.cars) {
+      const p = this.carPose(c);
+      const mx = p.x - MX0, my = p.z - MZ0;
+      if (mx * z - ox < -20 || my * z - oy < -20 || mx * z - ox > W + 20 || my * z - oy > H + 20) continue;
+      // headlights throw a little light ahead
+      for (let k = 0; k < 2; k++) cell(Math.round(mx + p.dx * (2.6 + k)), Math.round(my + p.dz * (2.6 + k)), glow[k]);
+      cell(Math.round(mx - p.dx * 1.5), Math.round(my - p.dz * 1.5), c.v < 1 ? "#ff3048" : "#c0283a");
+      cell(Math.round(mx - p.dx * 0.5), Math.round(my - p.dz * 0.5), hex(c.col));
+      cell(Math.round(mx + p.dx * 0.5), Math.round(my + p.dz * 0.5), hex(c.col));
+      cell(Math.round(mx + p.dx * 1.5), Math.round(my + p.dz * 1.5), "#fff4d6");
+    }
+    // the lights themselves, once you're close enough to see them
+    if (z >= 2) {
+      const COL = ["#ff3c3c", "#ffc83c", "#3cff7a"];
+      for (const n of T.nodes) {
+        if (!n.signal) continue;
+        const mx = Math.round(n.x - MX0), my = Math.round(n.z - MZ0);
+        if (mx * z - ox < -8 || my * z - oy < -8 || mx * z - ox > W + 8 || my * z - oy > H + 8) continue;
+        cell(mx + 3, my - 3, COL[this.light(n, 0)]);
+        cell(mx - 3, my + 3, COL[this.light(n, 1)]);
+      }
+    }
+  }
+
   // ---------- frame loop ----------
   tick(now) {
     if (!this.active) return;
@@ -489,6 +665,7 @@ export default class Flat2D {
     if (this.mode === "scroll") this.drawSky(dt);
     else {
       this.updateExplore(dt);
+      if (!this.reduced) this.updateTraffic(dt);
       if (!this.map) this.buildMap();
       this.drawMap();
       this.updatePins();
