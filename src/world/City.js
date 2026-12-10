@@ -359,6 +359,7 @@ export default class City {
 
   buildBuildings(blds) {
     blds = this.addRooftops(blds);
+    this.blds2d = blds; // the 2D pixel style draws from the same blocks, landmarks and rooftops included
     const crowns = [[0, 0, 0], [0.9, 0.95, 1.1], [0.2, 0.85, 1.1], [1.1, 0.3, 0.7], [1.1, 0.75, 0.3], [1.2, 0.2, 0.15]];
     let nv = 0, ni = 0;
     for (const b of blds) { const n = b.pts.length / 2; nv += n * 4 + n; ni += n * 6 + (n - 2) * 3; }
@@ -843,6 +844,16 @@ export default class City {
   setProgress(t) {
     this.target = Math.max(0, Math.min(STATIONS.length - 1, t));
     if (!this.started) { this.started = true; this.t = this.target; }
+  }
+
+  // The 2D style takes over the screen: stop drawing (and hide) the 3D city until it comes back.
+  setActive(on) {
+    if (on === !this.inactive) return;
+    this.inactive = !on;
+    this.canvas.classList.toggle("off", !on);
+    cancelAnimationFrame(this.raf);
+    if (on) { this.last = performance.now(); this.raf = requestAnimationFrame(this.tick); if (this.mini) this.setRender(this.renderMode, false); }
+    else for (const p of this.places) if (p.node) { p.shown = false; p.node.classList.remove("on"); p.node.style.opacity = "0"; }
   }
 
   // Render style. "pixel" draws the city at about 300 px tall with no anti-aliasing and lets the browser

@@ -51,7 +51,7 @@ React 18, Vite 5 and plain Three.js with custom shaders, a moonlight shadow map 
 
 All copy, projects, experience, district names and the toolkit live in `src/data.js`. Camera stops for each section are in `STATIONS` in `src/world/City.js`; shaders and the lighting presets are in `src/world/shaders.js`.
 
-URL options for previews: `?explore` opens straight into explore mode, `?snap` skips the camera easing, `?look=neon|dusk|snow|rain` switches the lighting, `?render=hd|cinema|pixel|comic` switches the render style, and `?lite` turns off anti-aliasing for slow machines.
+URL options for previews: `?explore` opens straight into explore mode, `?snap` skips the camera easing, `?look=neon|dusk|snow|rain` switches the lighting, `?render=hd|pixel|2d` switches the graphics (HD 3D, 3D drawn in chunky pixels, or the 2D pixel-art city in `src/world/Flat2D.js`), and `?lite` turns off anti-aliasing for slow machines.
 
 ## Running it
 

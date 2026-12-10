@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import City from "../world/City";
+import Flat2D from "../world/Flat2D";
 
 // How much to darken the city behind each section's text, in section order.
 // The opening skyline stays bright; sections with more to read get more shade.
@@ -7,10 +8,14 @@ const SHADE = [0, 0.55, 0.6, 0.35, 0.7, 0.5, 0.38];
 
 // Fixed full-screen WebGL city. Reads the page's scroll and flies the camera to match,
 // or hands the camera to the visitor in explore mode.
-export default function Scene({ sectionIds, onActive, minimapRef, worldRef, exploring, onInfo }) {
+export default function Scene({ sectionIds, onActive, minimapRef, worldRef, exploring, onInfo, render = "hd" }) {
   const canvasRef = useRef(null);
+  const flatRef = useRef(null);
   const shadeRef = useRef(null);
   const labelsRef = useRef(null);
+  const labels2dRef = useRef(null);
+  const cityRef = useRef(null);
+  const flat = useRef(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -18,7 +23,11 @@ export default function Scene({ sectionIds, onActive, minimapRef, worldRef, expl
     let world;
     try {
       world = new City(canvas, { reducedMotion: reduced, minimap: minimapRef?.current, labels: labelsRef.current, onInfo });
+      cityRef.current = world;
       if (worldRef) worldRef.current = world;
+      // the 2D pixel style: same data, drawn on its own canvas, idle until chosen
+      flat.current = new Flat2D(flatRef.current, { minimap: minimapRef?.current, labels: labels2dRef.current, onInfo, reducedMotion: reduced });
+      world.ready.then(() => { if (world.blds2d) flat.current?.setData({ blds: world.blds2d, roads: world.roads, rails: world.rails }); });
       document.documentElement.classList.add("has-world");
     } catch (err) {
       console.warn("WebGL unavailable, showing the flat skyline instead.", err);
@@ -45,6 +54,7 @@ export default function Scene({ sectionIds, onActive, minimapRef, worldRef, expl
         if (y < stops[i + 1]) { t = i + Math.max(0, (y - stops[i]) / (stops[i + 1] - stops[i])); break; }
       }
       world.setProgress(t);
+      flat.current?.setProgress(t);
       const i = Math.min(SHADE.length - 2, Math.floor(t)), f = t - i;
       if (shadeRef.current) shadeRef.current.style.opacity = String(SHADE[i] + (SHADE[i + 1] - SHADE[i]) * f);
       const a = Math.round(t);
@@ -65,13 +75,35 @@ export default function Scene({ sectionIds, onActive, minimapRef, worldRef, expl
       window.removeEventListener("resize", onResize);
       ro.disconnect();
       world.dispose();
+      flat.current?.dispose();
+      flat.current = null;
+      cityRef.current = null;
       if (worldRef) worldRef.current = null;
     };
   }, [sectionIds, onActive, minimapRef, worldRef, onInfo]);
 
+  // HD and Pixel draw the 3D city; 2D hands the screen (and the explore controls) to the pixel-art canvas
+  useEffect(() => {
+    const city = cityRef.current, f = flat.current;
+    if (!city || !f) return;
+    const two = render === "2d";
+    if (two) {
+      city.setExplore(false);
+      city.setActive(false);
+      f.setActive(true);
+      if (worldRef) worldRef.current = f;
+    } else {
+      f.setExplore(false);
+      f.setActive(false);
+      city.setActive(true);
+      city.setRender(render);
+      if (worldRef) worldRef.current = city;
+    }
+  }, [render, worldRef]);
+
   useEffect(() => {
     worldRef?.current?.setExplore(exploring);
-  }, [exploring, worldRef]);
+  }, [exploring, worldRef, render]);
 
   return (
     <>
@@ -88,9 +120,11 @@ export default function Scene({ sectionIds, onActive, minimapRef, worldRef, expl
         </svg>
       </div>
       <canvas ref={canvasRef} className="scene-canvas" />
+      <canvas ref={flatRef} className="flat-canvas" />
       <div ref={shadeRef} className="scene-shade" />
     </div>
     <div ref={labelsRef} className="places" />
+    <div ref={labels2dRef} className="places" />
     </>
   );
 }

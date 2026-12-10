@@ -4,28 +4,30 @@ import ContactForm from "./components/ContactForm";
 import { Mark, Arrow, NeonIcon, MapIcon } from "./components/Icons";
 import { Plus, Minus, Close, Play, Camera, Needle, Pixels, Music } from "./components/ExploreIcons";
 import { createMusic } from "./audio/synthwave";
-import { createChiptune } from "./audio/chiptune";
 import { PLACES } from "./world/City";
 import { PLACE_INFO, TOUR } from "./world/placeInfo";
 import { profile, sections, services, experiences, projects, toolkit } from "./data";
 
 const sectionIds = sections.map((s) => s.id);
-// Graphics: "hd" or "pixel" (HD-2D style). ?render= in the address wins, then the visitor's last choice.
+// Graphics: "hd" (3D), "pixel" (3D drawn in chunky pixels) or "2d" (pixel art).
+// ?render= in the address wins, then the visitor's last choice.
+const RENDERS = [["hd", "HD"], ["pixel", "Pixel"], ["2d", "2D"]];
 const startRender = () => {
-  const q = new URLSearchParams(window.location.search).get("render");
+  const ok = (r) => (RENDERS.some(([id]) => id === r) ? r : null);
+  const q = ok(new URLSearchParams(window.location.search).get("render"));
   if (q) return q;
-  try { return localStorage.getItem("render") === "pixel" ? "pixel" : "hd"; } catch { return "hd"; }
+  try { return ok(localStorage.getItem("render")) || "hd"; } catch { return "hd"; }
 };
 
 function RenderSwitch({ render, onChange, musicOn, onMusic }) {
   return (
     <div className="render-switch">
       <div role="radiogroup" aria-label="Graphics" className="render-pair">
-        {[["hd", "HD"], ["pixel", "Pixel"]].map(([id, label]) => (
+        {RENDERS.map(([id, label]) => (
           <button key={id} type="button" role="radio" aria-checked={render === id} className={render === id ? "on" : ""} onClick={() => onChange(id)}>{label}</button>
         ))}
       </div>
-      <button type="button" className={`music-btn ${musicOn ? "on" : ""}`} aria-pressed={musicOn} onClick={onMusic} title={musicOn ? "Music off" : render === "pixel" ? "Play the 8-bit soundtrack" : "Play the synthwave soundtrack"}>
+      <button type="button" className={`music-btn ${musicOn ? "on" : ""}`} aria-pressed={musicOn} onClick={onMusic} title={musicOn ? "Music off" : "Play the soundtrack"}>
         <Music /><span className="sr-only">Music</span>
       </button>
     </div>
@@ -269,7 +271,7 @@ function Explore({ exploring, info, worldRef, render, onRender, musicOn, onMusic
         <button type="button" className="tool" onClick={() => world()?.zoomBy(0.6)} aria-label="Zoom in" title="Zoom in"><Plus /></button>
         <button type="button" className="tool" onClick={() => world()?.zoomBy(1.65)} aria-label="Zoom out" title="Zoom out"><Minus /></button>
         <button type="button" className="tool tool-compass" onClick={() => world()?.faceNorth()} aria-label="Turn to face north" title="Face north"><span className="compass" data-compass><Needle /></span></button>
-        <button type="button" className={`tool tool-pixel ${render === "pixel" ? "on" : ""}`} onClick={() => onRender(render === "pixel" ? "hd" : "pixel")} aria-pressed={render === "pixel"} aria-label="Pixel graphics" title={render === "pixel" ? "Back to HD graphics" : "Pixel graphics"}><Pixels /></button>
+        <button type="button" className={`tool tool-pixel ${render !== "hd" ? "on" : ""}`} onClick={() => onRender(render === "hd" ? "pixel" : render === "pixel" ? "2d" : "hd")} aria-label={`Graphics: ${render === "hd" ? "HD" : render === "pixel" ? "Pixel" : "2D"}. Switch style`} title={render === "hd" ? "Switch to pixel graphics" : render === "pixel" ? "Switch to the 2D map" : "Switch to HD"}><Pixels /></button>
         <button type="button" className={`tool tool-music ${musicOn ? "on" : ""}`} onClick={onMusic} aria-pressed={musicOn} aria-label="Music" title={musicOn ? "Music off" : "Music on"}><Music /></button>
         <button type="button" className="tool tool-photo" onClick={shoot} aria-label="Save a photo of this view" title="Save a photo"><Camera /></button>
       </div>
@@ -289,9 +291,11 @@ function Explore({ exploring, info, worldRef, render, onRender, musicOn, onMusic
       )}
       <p className="explore-status" role="status" aria-live="polite">{about ? `Tour stop ${info.tour + 1} of ${TOUR.length}: ${about.title}. ${about.tour || about.line}` : ""}</p>
       <p className={`explore-hint ${hint ? "" : "gone"}`}>
-        {touch
-          ? "Drag to move · Pinch to zoom · Twist two fingers to turn · Tap a pin to go there"
-          : "Drag to move · Right-drag to turn · Scroll to zoom · WASD to fly · Click a pin to go there"}
+        {render === "2d"
+          ? touch ? "Drag to move · Pinch to zoom · Tap a pin to go there" : "Drag to move · Scroll to zoom · WASD to move · Click a pin to go there"
+          : touch
+            ? "Drag to move · Pinch to zoom · Twist two fingers to turn · Tap a pin to go there"
+            : "Drag to move · Right-drag to turn · Scroll to zoom · WASD to fly · Click a pin to go there"}
       </p>
       <p className={`explore-toast ${toast ? "show" : ""}`} role="status" aria-live="polite">{toast}</p>
       {flash > 0 && <div className="shutter" key={flash} aria-hidden="true" />}
@@ -343,28 +347,21 @@ export default function App() {
   const [exploring, setExploring] = useState(startExploring);
   const [info, setInfo] = useState({});
   const [render, setRender] = useState(startRender);
-  // Music: synthwave with HD graphics, 8-bit with pixel graphics. Started from a click, never on its own.
+  // Music: the original synthwave track. Started from a click, never on its own.
   const music = useRef(null);
   const [musicOn, setMusicOn] = useState(false);
-  const track = useCallback((r) => {
-    if (!music.current) music.current = { synth: createMusic(), chip: createChiptune() };
-    return r === "pixel" ? music.current.chip : music.current.synth;
-  }, []);
   const toggleMusic = useCallback(() => {
-    const t = track(render);
-    if (musicOn) t.stop(); else t.start();
+    if (!music.current) music.current = createMusic();
+    if (musicOn) music.current.stop(); else music.current.start();
     setMusicOn(!musicOn);
-  }, [musicOn, render, track]);
-  const changeRender = useCallback((r) => {
-    if (musicOn && r !== render) { track(render).stop(); track(r).start(); }
-    setRender(r);
-  }, [musicOn, render, track]);
-  useEffect(() => () => { music.current?.synth.dispose(); music.current?.chip.dispose(); }, []);
+  }, [musicOn]);
+  const changeRender = setRender;
+  useEffect(() => () => music.current?.dispose(), []);
   const explore = useCallback(() => setExploring(true), []);
 
   useEffect(() => {
-    worldRef.current?.setRender(render);
-    document.documentElement.classList.toggle("pixel", render === "pixel");
+    document.documentElement.classList.toggle("pixel", render !== "hd");
+    document.documentElement.classList.toggle("flat", render === "2d");
     try { localStorage.setItem("render", render); } catch { /* private mode: the choice just isn't remembered */ }
   }, [render]);
   const leave = useCallback(() => setExploring(false), []);
@@ -392,7 +389,7 @@ export default function App() {
 
   return (
     <>
-      <Scene sectionIds={sectionIds} onActive={onActive} minimapRef={minimapRef} worldRef={worldRef} exploring={exploring} onInfo={setInfo} />
+      <Scene sectionIds={sectionIds} onActive={onActive} minimapRef={minimapRef} worldRef={worldRef} exploring={exploring} onInfo={setInfo} render={render} />
       <TopBar exploring={exploring} onExplore={explore} onExit={leave} />
       <SideNav active={active} />
       <Hud active={active} minimapRef={minimapRef} exploring={exploring} info={info} worldRef={worldRef} />
