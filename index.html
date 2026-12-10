@@ -1,15 +1,61 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-CA">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>David Nunez</title>
-    <meta name="description" content="David Nunez, full-stack developer in Toronto. A scroll-through flight over painted mountains covering experience, projects and the tools behind them." />
-    <meta name="theme-color" content="#3b7ad6" />
+    <title>David Nunez · Full-stack developer in Toronto</title>
+    <meta name="description" content="David Nunez is a full-stack developer in Toronto working in React, Node.js and React Native. Scroll through a 3D Toronto at night to see his experience, projects and tools, or fly around the city yourself." />
+    <meta name="author" content="David Nunez" />
+    <link rel="canonical" href="https://djnunez-portfolio.vercel.app/" />
+    <meta name="theme-color" content="#08091a" />
+    <meta name="color-scheme" content="dark" />
+
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- Link previews (LinkedIn, Slack, iMessage, Discord, X) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="David Nunez" />
+    <meta property="og:locale" content="en_CA" />
+    <meta property="og:url" content="https://djnunez-portfolio.vercel.app/" />
+    <meta property="og:title" content="David Nunez · Full-stack developer in Toronto" />
+    <meta property="og:description" content="A portfolio you fly through: experience, projects and tools, set in a 3D Toronto at night." />
+    <meta property="og:image" content="https://djnunez-portfolio.vercel.app/og.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="David Nunez, full-stack developer in Toronto, over the Toronto skyline at night with the CN Tower lit pink." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="David Nunez · Full-stack developer in Toronto" />
+    <meta name="twitter:description" content="A portfolio you fly through: experience, projects and tools, set in a 3D Toronto at night." />
+    <meta name="twitter:image" content="https://djnunez-portfolio.vercel.app/og.jpg" />
+    <meta name="twitter:image:alt" content="David Nunez, full-stack developer in Toronto, over the Toronto skyline at night with the CN Tower lit pink." />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Person",
+        "name": "David Nunez",
+        "jobTitle": "Full-stack developer",
+        "url": "https://djnunez-portfolio.vercel.app/",
+        "image": "https://djnunez-portfolio.vercel.app/og.jpg",
+        "worksFor": { "@type": "Organization", "name": "Scotiabank" },
+        "address": { "@type": "PostalAddress", "addressLocality": "Toronto", "addressRegion": "ON", "addressCountry": "CA" },
+        "sameAs": ["https://github.com/davidjnunezf"],
+        "knowsAbout": ["React", "Node.js", "React Native", "TypeScript", "Three.js", "MongoDB", "Docker"]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <main style="max-width: 640px; margin: 15vh auto; padding: 0 24px; font-family: system-ui, sans-serif; color: #f4f2ff; background: #08091a">
+        <h1>David Nunez</h1>
+        <p>Full-stack developer in Toronto, working in React, Node.js and React Native.</p>
+        <p>This portfolio is a 3D city and needs JavaScript. You can see my code on <a href="https://github.com/davidjnunezf" style="color: #ff4f9a">GitHub</a>.</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
