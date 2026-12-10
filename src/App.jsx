@@ -2,12 +2,35 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Scene from "./components/Scene";
 import ContactForm from "./components/ContactForm";
 import { Mark, Arrow, NeonIcon, MapIcon } from "./components/Icons";
-import { Plus, Minus, Close, Play, Camera, Needle } from "./components/ExploreIcons";
+import { Plus, Minus, Close, Play, Camera, Needle, Pixels, Music } from "./components/ExploreIcons";
+import { createMusic } from "./audio/synthwave";
+import { createChiptune } from "./audio/chiptune";
 import { PLACES } from "./world/City";
 import { PLACE_INFO, TOUR } from "./world/placeInfo";
 import { profile, sections, services, experiences, projects, toolkit } from "./data";
 
 const sectionIds = sections.map((s) => s.id);
+// Graphics: "hd" or "pixel" (HD-2D style). ?render= in the address wins, then the visitor's last choice.
+const startRender = () => {
+  const q = new URLSearchParams(window.location.search).get("render");
+  if (q) return q;
+  try { return localStorage.getItem("render") === "pixel" ? "pixel" : "hd"; } catch { return "hd"; }
+};
+
+function RenderSwitch({ render, onChange, musicOn, onMusic }) {
+  return (
+    <div className="render-switch">
+      <div role="radiogroup" aria-label="Graphics" className="render-pair">
+        {[["hd", "HD"], ["pixel", "Pixel"]].map(([id, label]) => (
+          <button key={id} type="button" role="radio" aria-checked={render === id} className={render === id ? "on" : ""} onClick={() => onChange(id)}>{label}</button>
+        ))}
+      </div>
+      <button type="button" className={`music-btn ${musicOn ? "on" : ""}`} aria-pressed={musicOn} onClick={onMusic} title={musicOn ? "Music off" : render === "pixel" ? "Play the 8-bit soundtrack" : "Play the synthwave soundtrack"}>
+        <Music /><span className="sr-only">Music</span>
+      </button>
+    </div>
+  );
+}
 const neonColours = ["pink", "cyan", "amber"];
 const startExploring = () => /[?&]explore\b/.test(window.location.search) || window.location.hash === "#explore";
 // every pin is here too, so each place card can be reached from the keyboard
@@ -116,7 +139,7 @@ function PlaceCard({ id, headRef, onFly, onClose }) {
 }
 
 // Explore mode: places to fly to, a guided tour, place cards, map controls, photo mode, the weather, and a hint.
-function Explore({ exploring, info, worldRef }) {
+function Explore({ exploring, info, worldRef, render, onRender, musicOn, onMusic }) {
   const [look, setLook] = useState("neon");
   const [hint, setHint] = useState(true);
   const [selected, setSelected] = useState(null);
@@ -246,6 +269,8 @@ function Explore({ exploring, info, worldRef }) {
         <button type="button" className="tool" onClick={() => world()?.zoomBy(0.6)} aria-label="Zoom in" title="Zoom in"><Plus /></button>
         <button type="button" className="tool" onClick={() => world()?.zoomBy(1.65)} aria-label="Zoom out" title="Zoom out"><Minus /></button>
         <button type="button" className="tool tool-compass" onClick={() => world()?.faceNorth()} aria-label="Turn to face north" title="Face north"><span className="compass" data-compass><Needle /></span></button>
+        <button type="button" className={`tool tool-pixel ${render === "pixel" ? "on" : ""}`} onClick={() => onRender(render === "pixel" ? "hd" : "pixel")} aria-pressed={render === "pixel"} aria-label="Pixel graphics" title={render === "pixel" ? "Back to HD graphics" : "Pixel graphics"}><Pixels /></button>
+        <button type="button" className={`tool tool-music ${musicOn ? "on" : ""}`} onClick={onMusic} aria-pressed={musicOn} aria-label="Music" title={musicOn ? "Music off" : "Music on"}><Music /></button>
         <button type="button" className="tool tool-photo" onClick={shoot} aria-label="Save a photo of this view" title="Save a photo"><Camera /></button>
       </div>
       {selected && <PlaceCard key={selected} id={selected} headRef={headRef} onFly={() => world()?.flyTo(selected)} onClose={close} />}
@@ -317,7 +342,31 @@ export default function App() {
   const worldRef = useRef(null);
   const [exploring, setExploring] = useState(startExploring);
   const [info, setInfo] = useState({});
+  const [render, setRender] = useState(startRender);
+  // Music: synthwave with HD graphics, 8-bit with pixel graphics. Started from a click, never on its own.
+  const music = useRef(null);
+  const [musicOn, setMusicOn] = useState(false);
+  const track = useCallback((r) => {
+    if (!music.current) music.current = { synth: createMusic(), chip: createChiptune() };
+    return r === "pixel" ? music.current.chip : music.current.synth;
+  }, []);
+  const toggleMusic = useCallback(() => {
+    const t = track(render);
+    if (musicOn) t.stop(); else t.start();
+    setMusicOn(!musicOn);
+  }, [musicOn, render, track]);
+  const changeRender = useCallback((r) => {
+    if (musicOn && r !== render) { track(render).stop(); track(r).start(); }
+    setRender(r);
+  }, [musicOn, render, track]);
+  useEffect(() => () => { music.current?.synth.dispose(); music.current?.chip.dispose(); }, []);
   const explore = useCallback(() => setExploring(true), []);
+
+  useEffect(() => {
+    worldRef.current?.setRender(render);
+    document.documentElement.classList.toggle("pixel", render === "pixel");
+    try { localStorage.setItem("render", render); } catch { /* private mode: the choice just isn't remembered */ }
+  }, [render]);
   const leave = useCallback(() => setExploring(false), []);
 
   useEffect(() => {
@@ -347,7 +396,8 @@ export default function App() {
       <TopBar exploring={exploring} onExplore={explore} onExit={leave} />
       <SideNav active={active} />
       <Hud active={active} minimapRef={minimapRef} exploring={exploring} info={info} worldRef={worldRef} />
-      <Explore exploring={exploring} info={info} worldRef={worldRef} />
+      <Explore exploring={exploring} info={info} worldRef={worldRef} render={render} onRender={changeRender} musicOn={musicOn} onMusic={toggleMusic} />
+      <RenderSwitch render={render} onChange={changeRender} musicOn={musicOn} onMusic={toggleMusic} />
 
       <main {...(exploring ? { inert: "" } : {})}>
         <section id="home" className="screen hero">

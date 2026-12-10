@@ -22,3 +22,20 @@ export const Needle = () => (
     <circle cx="11" cy="11" r="1.4" fill="#070818" />
   </svg>
 );
+
+// A 3x3 block of squares: pixel graphics.
+export const Pixels = () => (
+  <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" shapeRendering="crispEdges">
+    <path fill="currentColor" d="M2 2h4v4H2zM7 2h4v4H7zM12 7h4v4h-4zM2 12h4v4H2zM7 7h4v4H7zM12 12h4v4h-4z" />
+    <path fill="currentColor" opacity="0.45" d="M12 2h4v4h-4zM2 7h4v4H2zM7 12h4v4H7z" />
+  </svg>
+);
+
+// Two beamed notes: music.
+export const Music = () => (
+  <Svg>
+    <path d="M7.5 14.5V5l9-2v9.5" />
+    <circle cx="5.5" cy="14.5" r="2" />
+    <circle cx="14.5" cy="12.5" r="2" />
+  </Svg>
+);

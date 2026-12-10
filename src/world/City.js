@@ -167,26 +167,19 @@ export default class City {
     this.buildSkyLights();
     this.buildPrecip();
 
-    const lite = /[?&]lite\b/.test(window.location.search); // screenshot mode for slow software renderers
-    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: lite ? 0 : this.mobile ? 2 : 4 });
-    this.composer = new EffectComposer(r, rt);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.lite = /[?&]lite\b/.test(window.location.search); // screenshot mode for slow software renderers
+    this.basePx = this.px;
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.72, 0.5, 0.74);
-    this.composer.addPass(this.bloom);
+    this.finish = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uMode: { value: 0 }, uPixel: { value: 5 } },
+      vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: FINISH_FRAG,
+    });
     const params = new URLSearchParams(window.location.search);
-    this.renderMode = params.get("render") || render;
-    const mode = { cinema: 1, pixel: 2, comic: 3 }[this.renderMode];
-    if (mode) {
-      this.finish = new ShaderPass({
-        uniforms: { tDiffuse: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 }, uMode: { value: mode }, uPixel: { value: 5 } },
-        vertexShader: "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-        fragmentShader: FINISH_FRAG,
-      });
-      this.composer.addPass(this.finish);
-    }
+    this.setRender(params.get("render") || render, false);
     this.setLook(params.get("look") || look);
 
-    if (minimap) { this.mini = minimap; this.miniCtx = minimap.getContext("2d"); }
+    if (minimap) { this.mini = minimap; this.miniCtx = minimap.getContext("2d"); this.setRender(this.renderMode, false); }
 
     this.resize();
     this.ro = new ResizeObserver(() => this.resize());
@@ -852,16 +845,46 @@ export default class City {
     if (!this.started) { this.started = true; this.t = this.target; }
   }
 
+  // Render style. "pixel" draws the city at about 300 px tall with no anti-aliasing and lets the browser
+  // scale it up with hard edges, then a finish pass adds a limited palette, dithering and a tilt-shift blur.
+  setRender(name, resize = true) {
+    const mode = { hd: 0, cinema: 1, pixel: 2, comic: 3 }[name] ?? 0;
+    this.renderMode = ["hd", "cinema", "pixel", "comic"][mode];
+    this.pixel = mode === 2;
+    this.finish.uniforms.uMode.value = mode;
+    this.canvas.classList.toggle("pixelated", this.pixel);
+    const samples = this.pixel || this.lite ? 0 : this.mobile ? 2 : 4;
+    if (!this.composer || samples !== this.samples || mode !== this.composerMode) {
+      this.composer?.dispose?.();
+      const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples });
+      this.composer = new EffectComposer(this.renderer, rt);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.composer.addPass(this.bloom);
+      if (mode) this.composer.addPass(this.finish);
+      this.samples = samples;
+      this.composerMode = mode;
+    }
+    if (this.mini) {
+      const S = this.pixel ? 60 : 240;
+      if (this.mini.width !== S) { this.mini.width = this.mini.height = S; this.miniCtx.imageSmoothingEnabled = !this.pixel; }
+    }
+    if (resize) this.resize();
+  }
+
   resize() {
     const w = this.canvas.clientWidth || window.innerWidth, h = this.canvas.clientHeight || window.innerHeight;
+    // pixel mode: one render pixel per 3-4 screen pixels, about 300 render pixels tall whatever the screen
+    this.pixelSize = this.pixel ? Math.max(2, Math.round(h / 300)) : 1;
+    this.px = this.pixel ? 1 / this.pixelSize : this.basePx;
+    this.shared.uPx.value = this.px;
+    if (this.streetNames) this.streetNames.material.uniforms.uPx.value = this.px;
+    this.renderer.setPixelRatio(this.px);
     this.renderer.setSize(w, h, false);
     this.composer.setPixelRatio(this.px);
     this.composer.setSize(w, h);
-    this.bloom.resolution.set(w / 2, h / 2);
-    if (this.finish) {
-      this.finish.uniforms.uRes.value.set(w * this.px, h * this.px);
-      this.finish.uniforms.uPixel.value = Math.round(4 * this.px);
-    }
+    this.bloom.resolution.set((w * this.px) / 2, (h * this.px) / 2);
+    this.finish.uniforms.uRes.value.set(Math.round(w * this.px), Math.round(h * this.px));
+    this.finish.uniforms.uPixel.value = this.pixel ? 1 : Math.round(4 * this.px);
     this.aspect = w / h;
     this.camera.aspect = w / h;
   }
@@ -906,7 +929,7 @@ export default class City {
     }
 
     s.uTime.value = k;
-    if (this.finish) this.finish.uniforms.uTime.value = k;
+    this.finish.uniforms.uTime.value = k;
     const aerial = this.mode === "scroll" ? Math.max(0, 1 - Math.abs(t - 4) * 1.2) : sstep(70, 280, this.camera.position.y);
     s.uFogDensity.value = this.look.fogDensity * (1 - 0.5 * aerial);
     this.scene.fog.density = s.uFogDensity.value;
@@ -1156,7 +1179,9 @@ export default class City {
     g.shadowBlur = 12 * u;
     lines.slice().reverse().forEach((line, k) => {
       const big = k === lines.length - 1;
-      g.font = big ? `800 ${Math.round(34 * u)}px "Big Shoulders Display Variable", "Arial Narrow", sans-serif` : `500 ${Math.round(15 * u)}px "Geist Variable", system-ui, sans-serif`;
+      g.font = this.pixel
+        ? (big ? `700 ${Math.round(32 * u)}px "Pixelify Sans Variable", monospace` : `400 ${Math.round(14 * u)}px "Silkscreen", monospace`)
+        : big ? `800 ${Math.round(34 * u)}px "Big Shoulders Display Variable", "Arial Narrow", sans-serif` : `500 ${Math.round(15 * u)}px "Geist Variable", system-ui, sans-serif`;
       g.fillStyle = big ? "#f4f2ff" : "rgba(244, 242, 255, 0.82)";
       g.fillText(line, x, y);
       y -= Math.round((big ? 40 : 24) * u);
@@ -1393,7 +1418,9 @@ export default class City {
     this.miniView = { cx: cam.x, cz: cam.z, ang, sc, R };
     g.clearRect(0, 0, S, S);
     g.save();
-    g.beginPath(); g.arc(R, R, R - 2, 0, Math.PI * 2); g.clip();
+    g.beginPath();
+    if (this.pixel) g.rect(0, 0, S, S); else g.arc(R, R, R - 2, 0, Math.PI * 2);
+    g.clip();
     g.fillStyle = "#121428"; g.fillRect(0, 0, S, S);
     g.translate(R, R); g.rotate(ang); g.scale(sc, sc); g.translate(-cam.x, -cam.z);
     g.fillStyle = "#1c3f78"; g.fill(this.miniLake);
@@ -1409,12 +1436,13 @@ export default class City {
     }
     g.fillStyle = "rgba(200,210,255,0.6)"; g.beginPath(); g.arc(DOME.x, DOME.z, DOME.r, 0, Math.PI * 2); g.fill();
     g.fillStyle = "#ff4f9a"; g.beginPath(); g.arc(CN.x, CN.z, 6, 0, Math.PI * 2); g.fill();
+    const ks = Math.max(0.45, S / 240); // marks shrink with the small pixel minimap
     if (exploring) {
       g.fillStyle = "#46dfff";
-      for (const p of this.places) { if (p.id === "cn") continue; g.beginPath(); g.arc(p.at[0], p.at[1], 3.2 / sc, 0, Math.PI * 2); g.fill(); }
+      for (const p of this.places) { if (p.id === "cn") continue; g.beginPath(); g.arc(p.at[0], p.at[1], (3.2 * ks) / sc, 0, Math.PI * 2); g.fill(); }
       const sel = this.picked && this.places.find((p) => p.id === this.picked);
-      if (sel) { g.strokeStyle = "#ff4f9a"; g.lineWidth = 2.4 / sc; g.beginPath(); g.arc(sel.at[0], sel.at[1], 7 / sc, 0, Math.PI * 2); g.stroke(); }
-      if (this.follow) { const q = this.follow.car.g.position; g.fillStyle = "#ffc457"; g.beginPath(); g.arc(q.x, q.z, 4.5 / sc, 0, Math.PI * 2); g.fill(); }
+      if (sel) { g.strokeStyle = "#ff4f9a"; g.lineWidth = (2.4 * ks) / sc; g.beginPath(); g.arc(sel.at[0], sel.at[1], (7 * ks) / sc, 0, Math.PI * 2); g.stroke(); }
+      if (this.follow) { const q = this.follow.car.g.position; g.fillStyle = "#ffc457"; g.beginPath(); g.arc(q.x, q.z, (4.5 * ks) / sc, 0, Math.PI * 2); g.fill(); }
     }
     g.restore();
     const u = S / 150;
@@ -1422,7 +1450,7 @@ export default class City {
       // street names once zoomed in, sized to stay readable however small the minimap is drawn
       if (!(this.now - this.miniSizeAt < 1)) { this.miniSize = c.clientWidth || S; this.miniSizeAt = this.now; } // re-measured once a second, not every frame
       const shown = this.miniSize;
-      if (range < 190) drawMinimapStreetNames(g, this.miniView, Math.round(Math.max(13, (9.5 * S) / shown)), shown < 130 ? 2 : 4);
+      if (range < 190 && !this.pixel) drawMinimapStreetNames(g, this.miniView, Math.round(Math.max(13, (9.5 * S) / shown)), shown < 130 ? 2 : 4);
       // "you are here": a ring pulsing out from the arrow
       const k = this.reduced ? 0.4 : (this.now * 0.7) % 1;
       g.strokeStyle = `rgba(70, 223, 255, ${(0.85 * (1 - k)).toFixed(3)})`;
@@ -1434,7 +1462,8 @@ export default class City {
     g.fillStyle = "#fff";
     g.beginPath(); g.moveTo(R, R - 9 * u); g.lineTo(R + 6 * u, R + 7 * u); g.lineTo(R, R + 3 * u); g.lineTo(R - 6 * u, R + 7 * u); g.closePath(); g.fill();
     const na = ang - Math.PI / 2;
-    g.font = `600 ${Math.round(S * 0.085)}px system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+    g.font = this.pixel ? `400 ${Math.max(8, Math.round(S * 0.13))}px Silkscreen, monospace` : `600 ${Math.round(S * 0.085)}px system-ui, sans-serif`;
+    g.textAlign = "center"; g.textBaseline = "middle";
     g.fillText("N", R + Math.cos(na) * (R - S * 0.08), R + Math.sin(na) * (R - S * 0.08));
   }
 

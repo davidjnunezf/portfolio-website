@@ -358,3 +358,64 @@ html:not(.exploring) .places { visibility: hidden; }
   .pill-explore-text { display: none; }
   .exploring .brand span { display: none; }
 }
+
+/* ---------- HD / Pixel graphics switch ---------- */
+.scene-canvas.pixelated { image-rendering: pixelated; }
+.render-switch { position: fixed; right: var(--gutter); bottom: 22px; z-index: 9; display: flex; align-items: center; gap: 10px; transition: opacity 0.4s ease; }
+.render-pair { display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: rgba(7, 8, 24, 0.72); border: 1px solid var(--glass-edge); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.render-switch button { min-height: 36px; padding: 6px 14px; border: 0; border-radius: 999px; background: none; color: var(--ink-2); font: 600 13px/1 var(--sans); cursor: pointer; }
+.render-switch .music-btn { width: 46px; height: 46px; padding: 0; display: grid; place-items: center; background: rgba(7, 8, 24, 0.72); border: 1px solid var(--glass-edge); color: var(--ink); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+.render-switch .music-btn.on, .tool-music.on { color: var(--pink); border-color: var(--pink); box-shadow: 0 0 18px rgba(255, 79, 154, 0.35); }
+html.pixel .render-switch .music-btn.on, html.pixel .tool-music.on { --pxc: var(--pink); box-shadow: var(--pxb); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.render-switch button:hover { color: var(--ink); }
+.render-pair button.on { background: var(--ink); color: #0b0b1e; }
+.exploring .render-switch { opacity: 0; visibility: hidden; pointer-events: none; }
+.tool-pixel.on { color: var(--pink); border-color: var(--pink); }
+@media (max-width: 600px) { .render-switch { bottom: 14px; right: 14px; gap: 8px; } .render-switch button { min-height: 32px; padding: 5px 11px; } .render-switch .music-btn { width: 42px; height: 42px; } }
+
+/* ---------- pixel graphics: the city renders in chunky pixels (HD-2D) and the interface follows ---------- */
+html.pixel {
+  --display: "Pixelify Sans Variable", "Pixelify Sans", ui-monospace, monospace;
+  --sans: "Pixelify Sans Variable", "Pixelify Sans", ui-monospace, monospace;
+  --label: "Silkscreen", ui-monospace, monospace;
+  --pxc: #f4f2ff;
+  --pxb: 0 -3px 0 var(--pxc), 0 3px 0 var(--pxc), -3px 0 0 var(--pxc), 3px 0 0 var(--pxc);
+  --panel: rgba(10, 11, 30, 0.94);
+}
+html.pixel body { -webkit-font-smoothing: none; }
+html.pixel *, html.pixel *::before, html.pixel *::after { border-radius: 0 !important; }
+html.pixel .display { font-weight: 700; letter-spacing: 0; line-height: 0.95; text-shadow: 4px 4px 0 rgba(5, 5, 20, 0.9); }
+html.pixel .hero-name { font-weight: 700; text-shadow: 6px 6px 0 var(--pink), 12px 12px 0 #2a1450; }
+html.pixel .glass, html.pixel .lede, html.pixel .sub, html.pixel .layer, html.pixel .sign-block, html.pixel .hud-text, html.pixel .hero-role,
+html.pixel .floors span, html.pixel .place-pin, html.pixel .explore-places, html.pixel .explore-looks, html.pixel .tool,
+html.pixel .place-card, html.pixel .tour-caption, html.pixel .explore-hint, html.pixel .sidenav-label, html.pixel .chip, html.pixel .round, html.pixel .render-pair, html.pixel .render-switch .music-btn {
+  border: 0; background: var(--panel); box-shadow: var(--pxb); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html.pixel .route-panel .sub { box-shadow: none; background: none; }
+html.pixel .tour-caption, html.pixel .place-card { --pxc: var(--pink); }
+html.pixel .floors span:nth-child(1) { --pxc: var(--cyan); } html.pixel .floors span:nth-child(2) { --pxc: var(--pink); } html.pixel .floors span:nth-child(3) { --pxc: var(--amber); }
+html.pixel .layer.neon-pink { --pxc: var(--pink); } html.pixel .layer.neon-cyan { --pxc: var(--cyan); } html.pixel .layer.neon-amber { --pxc: var(--amber); }
+html.pixel .pill { border: 0; font: 400 14px/1 var(--label); box-shadow: var(--pxb), 0 9px 0 #34305a; background: var(--panel); color: var(--ink); }
+html.pixel .pill-pink { --pxc: #1a0613; background: var(--pink); color: #1a0613; box-shadow: var(--pxb), 0 9px 0 #8a1f52; }
+html.pixel .pill-pink:hover { background: #ff7ab4; box-shadow: var(--pxb), 0 9px 0 #8a1f52; }
+html.pixel .pill:hover { transform: translateY(-3px); }
+html.pixel .card:hover { box-shadow: var(--pxb); --pxc: var(--cyan); }
+html.pixel .neon { border: 0; --pxc: var(--glow); box-shadow: var(--pxb), 0 0 18px color-mix(in srgb, var(--glow) 45%, transparent); text-shadow: 3px 3px 0 rgba(5, 5, 20, 0.9); font-weight: 700; }
+html.pixel .tags li { background: none; box-shadow: inset 0 0 0 2px rgba(244, 242, 255, 0.35); font: 400 11px/1.2 var(--label); }
+html.pixel .line::before { box-shadow: 0 0 0 transparent; width: 6px; }
+html.pixel .line-dot { box-shadow: none; }
+html.pixel .line-stop, html.pixel .line-date, html.pixel .sidenav-label, html.pixel .hud-time, html.pixel .form label, html.pixel .explore-title,
+html.pixel .place-card-kind, html.pixel .place-card-facts dt, html.pixel .tour-step { font-family: var(--label); font-weight: 400; letter-spacing: 0.02em; }
+html.pixel .form input, html.pixel .form textarea { border: 0; background: rgba(255, 255, 255, 0.05); box-shadow: inset 0 0 0 2px var(--line); font-family: var(--sans); }
+html.pixel .form input:focus, html.pixel .form textarea:focus { box-shadow: inset 0 0 0 2px var(--cyan); }
+html.pixel .minimap { image-rendering: pixelated; border: 0; box-shadow: var(--pxb), 6px 6px 0 rgba(0, 0, 0, 0.55); }
+html.pixel .sidenav-tick { height: 4px; }
+html.pixel .scroll-line { width: 4px; }
+html.pixel .explore-places { gap: 10px; }
+html.pixel .chip.on, html.pixel .chip[aria-pressed="true"] { --pxc: var(--cyan); }
+html.pixel .render-pair button.on, html.pixel .explore-looks button.on { background: var(--ink); }
+html.pixel .render-switch button, html.pixel .explore-looks button { font: 400 13px/1 var(--label); }
+html.pixel .chip-tour { --pxc: #1a0613; background: var(--pink); color: #1a0613; box-shadow: var(--pxb), 0 6px 0 #8a1f52; font: 400 13px/1 var(--label); }
+html.pixel .chip-tour:hover { background: #ff7ab4; box-shadow: var(--pxb), 0 6px 0 #8a1f52; }
+html.pixel .chip-tour.on { --pxc: var(--pink); background: var(--panel); color: var(--pink); box-shadow: var(--pxb); }

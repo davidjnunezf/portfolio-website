@@ -39,21 +39,31 @@ void main(){
     col *= 1.0 - dot(d, d) * 1.1;
     col += (rnd(uv * uRes + fract(uTime) * 91.0) - 0.5) * 0.045;
   } else if (uMode < 2.5) {
-    // pixel art: chunky pixels, a reduced palette with ordered dithering, dark outlines between blocks
-    vec2 grid = uRes / uPixel;
-    vec2 cell = floor(uv * grid);
-    vec2 puv = (cell + 0.5) / grid;
-    col = texture2D(tDiffuse, puv).rgb;
+    // pixel (HD-2D): the city is already drawn at ~300 px tall, so each texel here is one chunky pixel.
+    // Add a tilt-shift blur toward the top and bottom, crisp dark outlines, a little extra colour,
+    // and a limited palette with ordered dithering so gradients band like pixel art.
+    float band = smoothstep(0.16, 0.5, abs(uv.y - 0.56));
+    col = texture2D(tDiffuse, uv).rgb;
+    if (band > 0.01) {
+      vec3 acc = col;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.785398;
+        acc += texture2D(tDiffuse, uv + vec2(cos(a), sin(a)) * px * (0.8 + band * 1.6)).rgb;
+      }
+      col = mix(col, acc / 9.0, band);
+    }
     float l0 = lum(col);
-    float lr = lum(texture2D(tDiffuse, puv + vec2(1.0, 0.0) / grid).rgb), lu = lum(texture2D(tDiffuse, puv + vec2(0.0, 1.0) / grid).rgb);
-    int bi = int(mod(cell.x, 4.0)) + int(mod(cell.y, 4.0)) * 4;
+    float lr = lum(texture2D(tDiffuse, uv + vec2(px.x, 0.0)).rgb), lu = lum(texture2D(tDiffuse, uv + vec2(0.0, px.y)).rgb);
+    float ll = lum(texture2D(tDiffuse, uv - vec2(px.x, 0.0)).rgb), ld = lum(texture2D(tDiffuse, uv - vec2(0.0, px.y)).rgb);
+    float edge = step(0.16, max(max(lr, lu), max(ll, ld)) - l0) * (1.0 - band);
+    col *= 1.0 - edge * 0.35;
+    col = mix(vec3(lum(col)), col, 1.18);
+    vec2 fc = floor(gl_FragCoord.xy);
+    int bi = int(mod(fc.x, 4.0)) + int(mod(fc.y, 4.0)) * 4;
     float bm[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
-    float bayer = bm[bi] / 16.0 - 0.5;
-    float levels = 8.0;
-    col = floor(col * levels + 0.5 + bayer * 0.7 * smoothstep(0.08, 0.25, l0)) / levels;
-    float edge = step(0.22, abs(l0 - lr) + abs(l0 - lu)) * step(lr + lu, l0 * 2.0);
-    col *= 1.0 - edge * 0.45;
-    col = mix(col, col * vec3(0.9, 0.95, 1.12), 0.5);
+    float levels = 14.0;
+    col = floor(clamp(col, 0.0, 1.0) * levels + 0.5 + (bm[bi] / 16.0 - 0.5) * 0.9) / levels;
+    col *= 1.0 - dot(d, d) * 0.5;
   } else {
     // comic: luminance bands, ink outlines from a Sobel filter, halftone dots in the shadows
     vec3 c = texture2D(tDiffuse, uv).rgb;
